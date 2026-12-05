@@ -84,6 +84,12 @@ def main():
         assert topbar(browser) == first, (topbar(browser), first)
         assert not browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill missing'
         assert browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'conversation not dimmed'
+        position = browser.ev("""(() => {
+            const pill = document.getElementById('thread-loading').getBoundingClientRect();
+            const pane = document.getElementById('main-pane').getBoundingClientRect();
+            return { bottom: pill.bottom, paneMid: pane.top + pane.height / 2 };
+        })()""")
+        assert position['bottom'] > position['paneMid'], f'loading pill should sit at the banner slot: {position}'
         deadline = time.time() + 5
         while time.time() < deadline and not conversation_ready(browser):
             time.sleep(0.1)

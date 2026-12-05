@@ -545,7 +545,7 @@ select {
 }
 .jump-latest:hover { color: var(--on-accent); background: var(--green); border-color: var(--green); }
 .thread-loading {
-  position: absolute; z-index: 4; top: 12px; right: 50%; transform: translateX(50%);
+  position: absolute; z-index: 4; bottom: 16px; right: 50%; transform: translateX(50%);
   display: flex; align-items: center; gap: 8px; padding: 6px 11px;
   color: var(--text-2); background: var(--raise); border: 1px solid var(--border-strong);
   border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 11px;
@@ -571,6 +571,7 @@ select {
   animation: pulse 1.5s ease-in-out infinite;
 }
 .workspace.is-running .jump-latest { bottom: 54px; }
+.main-pane.is-loading .jump-latest { bottom: 54px; }
 
 .activity-rail {
   position: absolute; z-index: 6; top: 0; right: 0; bottom: 0;
