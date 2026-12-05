@@ -12,7 +12,10 @@ const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 
 test('server binds to an explicitly configured host and never exposes App Server directly', () => {
   assert.match(server, /server\.listen\(PORT, HOST/);
-  assert.match(server, /spawn\('codex', \['app-server'\]/);
+  // The App Server transport is a stdio command from the environment (default
+  // `codex app-server`, overridden with the ws bridge); it never listens.
+  assert.match(server, /CODEX_APP_SERVER_CMD/);
+  assert.match(server, /spawn\(APP_SERVER_CMD\[0\], APP_SERVER_CMD\.slice\(1\)/);
   assert.doesNotMatch(server, /app-server', '--listen'/);
 });
 
@@ -44,8 +47,11 @@ test('state-changing requests enforce same-origin checks', () => {
   assert.match(server, /Origin rejected/);
 });
 
-test('workspaces are constrained to the configured workspace root', () => {
-  assert.match(server, /startsWith\(`\$\{WORKSPACE_ROOT\}\$\{path\.sep\}`\)/);
+test('workspaces are constrained to the configured workspace roots', () => {
+  assert.match(server, /const WORKSPACE_ROOTS/);
+  assert.match(server, /WORKSPACE_ROOTS\.some\(/);
+  assert.match(server, /resolved === root \|\| resolved\.startsWith\(`\$\{root\}\$\{path\.sep\}`\)/);
+  assert.match(server, /if \(!withinRoots\(resolved\)\)/);
   assert.match(server, /Workspace is outside the allowed root/);
 });
 
