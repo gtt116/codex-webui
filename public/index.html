@@ -131,10 +131,15 @@
                 <span class="composer-workspace-name"></span><small>▾</small>
               </button>
               <button type="button" id="save-project" class="composer-project-create hidden" title="Save the selected folder as a Codex project" aria-label="Create project">＋</button>
+              <button type="button" id="composer-worktree" class="composer-worktree hidden" title="Create a Git worktree from a branch" aria-haspopup="listbox">⎇</button>
               <span id="active-workspace"></span>
               <div class="composer-workspace-popover hidden" id="composer-workspace-popover">
                 <input type="text" id="composer-workspace-search" placeholder="Search projects and folders…" autocomplete="off" spellcheck="false" aria-label="Search project or folder">
                 <div class="workspace-results" id="composer-workspace-results" role="listbox"></div>
+              </div>
+              <div class="composer-worktree-popover hidden" id="composer-worktree-popover">
+                <input type="text" id="composer-worktree-search" placeholder="Search branches…" autocomplete="off" spellcheck="false" aria-label="Search Git branches">
+                <div class="workspace-results" id="composer-worktree-results" role="listbox" aria-label="Matching Git branches"></div>
               </div>
             </div>
             <button class="send-button" type="submit" aria-label="Send">↑</button>

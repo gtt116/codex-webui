@@ -308,6 +308,33 @@ test('Mermaid diagrams render locally and are sanitized', () => {
   assert.ok(fs.existsSync(path.join(root, 'public/vendor/mermaid/LICENSE')));
 });
 
+test('startup auto-resume yields to user navigation', () => {
+  assert.match(app, /navigationChosen: false/);
+  assert.match(app, /state\.navigationChosen = true/);
+  assert.match(app, /if \(resumable && !state\.navigationChosen\)/);
+});
+
+test('Git worktrees are bounded, local, and drive new-thread cwd', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  assert.match(html, /id="composer-worktree"/);
+  assert.match(html, /id="composer-worktree-popover"/);
+  assert.match(html, /id="composer-worktree-search"/);
+  assert.match(css, /\.composer-worktree-popover/);
+  assert.match(server, /function runGit/);
+  assert.match(server, /spawn\(GIT_BIN, args/);
+  assert.doesNotMatch(server, /shell:\s*true/);
+  assert.match(server, /function gitRepository/);
+  assert.match(server, /function gitWorktreeInfo/);
+  assert.match(server, /function createWebWorktree/);
+  assert.match(server, /pathname === '\/api\/worktrees'/);
+  assert.match(server, /WEBUI_WORKTREE_ROOT/);
+  assert.match(server, /'worktree', 'add', '-b'/);
+  assert.match(app, /function refreshGitWorktreeInfo/);
+  assert.match(app, /function loadComposerWorktreeBranches/);
+  assert.match(app, /function createComposerWorktree/);
+  assert.match(app, /saved\.kind === 'worktree'/);
+});
+
 test('the status pill tracks this chat, not the whole fleet', () => {
   // Background threads keep text but must not keep the dot green.
   assert.match(app, /The dot tracks THIS chat/);

@@ -55,6 +55,8 @@ const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 const LOCAL_TOOL_BIN = process.env.LOCAL_TOOL_BIN || path.join(WORKSPACE_ROOT, '.local-bin');
 const LOCAL_GH_CONFIG = process.env.GH_CONFIG_DIR || path.join(WORKSPACE_ROOT, '.gh-config');
 const LOCAL_GIT_CONFIG = process.env.GIT_CONFIG_GLOBAL || path.join(WORKSPACE_ROOT, '.gitconfig');
+const GIT_BIN = process.env.GIT_BIN || 'git';
+const WEBUI_WORKTREE_ROOT = path.resolve(process.env.WEBUI_WORKTREE_ROOT || path.join(WORKSPACE_ROOT, '.codex-webui-worktrees'));
 const sessions = new Map();
 const loginAttempts = new Map();
 const sseClients = new Set();
@@ -491,6 +493,180 @@ function listWorkspaces() {
   return [{ name: 'workspace', path: WORKSPACE_ROOT }, ...entries];
 }
 
+function runGit(args, cwd, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(GIT_BIN, args, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      child.kill('SIGKILL');
+      reject(new Error(`git timed out: git ${args.join(' ')}`));
+    }, timeoutMs);
+    const fail = (error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      reject(Object.assign(error, { stderr: stderr.trim() }));
+    };
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      if (stdout.length > 1024 * 1024) {
+        fail(new Error('git output too large'));
+        child.kill('SIGKILL');
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      if (stderr.length > 64 * 1024) {
+        fail(new Error('git error output too large'));
+        child.kill('SIGKILL');
+      }
+    });
+    child.on('error', fail);
+    child.on('close', (code, signal) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(Object.assign(new Error(stderr.trim() || `git exited ${code ?? signal}`), { code, stderr: stderr.trim() }));
+    });
+  });
+}
+
+async function gitRepository(input) {
+  const cwd = allowedWorkspace(input);
+  try {
+    const result = await runGit(['rev-parse', '--show-toplevel'], cwd);
+    const root = path.resolve(result.stdout.trim());
+    if (!withinRoots(root)) throw Object.assign(new Error('Repository is outside the allowed root'), { status: 403 });
+    return { cwd, root };
+  } catch (error) {
+    if (error.code === 128 || /not a git repository/i.test(error.stderr || error.message)) {
+      return { cwd, isGit: false };
+    }
+    throw error;
+  }
+}
+
+function parseGitBranches(output, query) {
+  const needle = query.trim().toLowerCase();
+  const branches = [];
+  for (const line of output.split('\n')) {
+    if (!line) continue;
+    const [name, commit, timestamp, ref] = line.split('\t');
+    if (!name || !ref) continue;
+    if (/^(?:[^/]+\/)?HEAD$/.test(name)) continue;
+    if (needle && !name.toLowerCase().includes(needle)) continue;
+    branches.push({
+      name,
+      kind: ref.startsWith('refs/heads/') ? 'local' : 'remote',
+      commit,
+      updatedAt: Number(timestamp) || 0,
+    });
+  }
+  return branches
+    .sort((a, b) => (a.kind === 'local' ? 0 : 1) - (b.kind === 'local' ? 0 : 1)
+      || b.updatedAt - a.updatedAt
+      || a.name.localeCompare(b.name))
+    .slice(0, 100);
+}
+
+async function gitWorktreeInfo(input, query = '') {
+  const repository = await gitRepository(input);
+  if (repository.isGit === false) return { isGit: false, branches: [] };
+  const [branches, current] = await Promise.all([
+    runGit([
+      'for-each-ref',
+      '--format=%(refname:short)\t%(objectname:short)\t%(committerdate:unix)\t%(refname)',
+      'refs/heads',
+      'refs/remotes',
+    ], repository.root),
+    runGit(['rev-parse', '--abbrev-ref', 'HEAD'], repository.root).catch(() => ({ stdout: 'HEAD' })),
+  ]);
+  return {
+    isGit: true,
+    root: repository.root,
+    currentBranch: current.stdout.trim() || 'HEAD',
+    branches: parseGitBranches(branches.stdout, String(query || '')),
+  };
+}
+
+function branchSlug(branch) {
+  return branch
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^[.-]+/, '')
+    .replace(/[.-]+$/, '')
+    .slice(0, 48)
+    .toLowerCase() || 'branch';
+}
+
+async function createWebWorktree(body) {
+  const repository = await gitRepository(body.cwd);
+  if (repository.isGit === false) throw Object.assign(new Error('Selected folder is not a Git repository'), { status: 400 });
+  const sourceBranch = String(body.branch || '').trim();
+  if (!sourceBranch || sourceBranch.length > 200 || /[\n\r\0]/.test(sourceBranch)) {
+    throw Object.assign(new Error('Invalid source branch'), { status: 400 });
+  }
+  const refs = [`refs/heads/${sourceBranch}`, `refs/remotes/${sourceBranch}`];
+  let sourceRef = null;
+  for (const ref of refs) {
+    try {
+      await runGit(['show-ref', '--verify', '--', ref], repository.root);
+      sourceRef = ref;
+      break;
+    } catch { /* try the next namespace */ }
+  }
+  if (!sourceRef) throw Object.assign(new Error('Branch does not exist'), { status: 400 });
+
+  const requestedBranch = String(body.newBranch || '').trim();
+  const newBranch = requestedBranch
+    || `codex/webui-${branchSlug(sourceBranch)}-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
+  if (newBranch.length > 150 || /[\n\r\0]/.test(newBranch)) {
+    throw Object.assign(new Error('Invalid new branch name'), { status: 400 });
+  }
+  await runGit(['check-ref-format', '--branch', newBranch], repository.root);
+  try {
+    await runGit(['show-ref', '--verify', '--', `refs/heads/${newBranch}`], repository.root);
+    throw Object.assign(new Error('Branch already exists'), { status: 409 });
+  } catch (error) {
+    if (error.code !== 128) throw error;
+  }
+
+  if (!withinRoots(WEBUI_WORKTREE_ROOT)) {
+    throw Object.assign(new Error('Worktree root is outside the allowed root'), { status: 403 });
+  }
+  fs.mkdirSync(WEBUI_WORKTREE_ROOT, { recursive: true });
+  const repositoryName = path.basename(repository.root) || 'repository';
+  let destination = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const candidate = path.join(WEBUI_WORKTREE_ROOT, `${repositoryName}-${crypto.randomBytes(3).toString('hex')}`);
+    if (!fs.existsSync(candidate)) {
+      destination = candidate;
+      break;
+    }
+  }
+  if (!destination) throw Object.assign(new Error('Could not allocate a worktree path'), { status: 500 });
+
+  try {
+    await runGit(['worktree', 'add', '-b', newBranch, destination, sourceRef], repository.root);
+    const resolved = allowedWorkspace(destination);
+    return {
+      path: resolved,
+      root: repository.root,
+      sourceBranch,
+      branch: newBranch,
+    };
+  } catch (error) {
+    try { await runGit(['worktree', 'remove', '--force', destination], repository.root); }
+    catch { /* git removes incomplete checkouts itself when possible */ }
+    try { fs.rmSync(destination, { recursive: true, force: true }); } catch { /* ignore */ }
+    throw Object.assign(new Error(error.stderr || error.message), { status: 400 });
+  }
+}
+
 function serveStatic(req, res, pathname) {
   const relative = pathname === '/' ? 'index.html' : pathname.slice(1);
   const file = path.resolve(PUBLIC_ROOT, relative);
@@ -625,6 +801,16 @@ async function api(req, res, pathname) {
   if (pathname === '/api/projects' && req.method === 'GET') {
     const result = await bridge.request('project/list', {});
     return json(res, 200, result);
+  }
+  if (pathname === '/api/worktrees' && req.method === 'GET') {
+    const params = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`).searchParams;
+    const info = await gitWorktreeInfo(params.get('cwd') || WORKSPACE_ROOT, params.get('query') || '');
+    return json(res, 200, info);
+  }
+  if (pathname === '/api/worktrees' && req.method === 'POST') {
+    const body = await readJson(req, 16 * 1024);
+    const worktree = await createWebWorktree(body);
+    return json(res, 201, { worktree });
   }
   if (pathname === '/api/projects' && req.method === 'POST') {
     const body = await readJson(req, 16 * 1024);

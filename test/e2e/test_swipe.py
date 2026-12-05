@@ -55,9 +55,11 @@ def main():
         assert open_state() is False
         print('8. plain tap at edge -> no open: PASS')
 
-        browser.swipe(8, 380, 260, 405)
+        # x >= 10: Chrome treats a touch beginning at the far-left edge as
+        # history-back, which navigates the harness target to about:blank.
+        browser.swipe(10, 380, 260, 405)
         assert open_state() is True
-        print('9. realistic swipe with drift (dx=252, dy=25) -> open: PASS')
+        print('9. realistic swipe with drift (dx=250, dy=25) -> open: PASS')
         print('ALL PASS')
         return 0
     finally:

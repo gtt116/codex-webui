@@ -37,6 +37,7 @@ if (loginForm) {
 if ($('#composer-form')) {
   const state = {
     threadId: null,
+    navigationChosen: false,
     turnId: null,
     cwd: null,
     running: false,
@@ -80,6 +81,10 @@ if ($('#composer-form')) {
     projects: [],
     workspaces: [],
     workspaceChoice: null,
+    gitWorktreeInfo: null,
+    worktreeBranches: [],
+    worktreeLoading: false,
+    worktreeCreating: false,
     commandIndex: 0,
   };
 
@@ -1949,6 +1954,7 @@ if ($('#composer-form')) {
   }
 
   async function openThread(id) {
+    state.navigationChosen = true;
     resetPlan();
     const token = (state.openToken += 1);
     const summary = state.threads.find((t) => t.id === id);
@@ -1990,6 +1996,7 @@ if ($('#composer-form')) {
   }
 
   function newThread() {
+    state.navigationChosen = true;
     state.openToken += 1; // cancel any in-flight thread load
     setThreadLoading(false);
     state.threadId = null;
@@ -2409,6 +2416,9 @@ if ($('#composer-form')) {
   }
 
   let workspaceResultIndex = -1;
+  let worktreeInfoToken = 0;
+  let worktreeSearchToken = 0;
+  let worktreeResultIndex = -1;
 
   function workspaceEntries() {
     const entries = [];
@@ -2457,6 +2467,7 @@ if ($('#composer-form')) {
     $('#active-workspace').textContent = state.cwd;
     $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
     updateComposerWorkspace();
+    refreshGitWorktreeInfo();
     if (persist) {
       try { localStorage.setItem(WORKSPACE_CHOICE_KEY, JSON.stringify(entry || null)); } catch { /* ignore */ }
     }
@@ -2469,18 +2480,125 @@ if ($('#composer-form')) {
       if (!saved?.path) return null;
       const entry = workspaceEntries().find((item) => item.path === saved.path
         && (item.projectId || null) === (saved.projectId || null));
-      return entry || null;
+      // WebUI-created worktrees are not filesystem workspace roots, but their
+      // path remains valid and allowed; preserve the choice across reloads.
+      return entry || (saved.kind === 'worktree' ? saved : null);
     } catch { return null; }
+  }
+
+  async function refreshGitWorktreeInfo() {
+    const token = ++worktreeInfoToken;
+    const cwd = state.cwd;
+    if (!cwd || state.threadId) {
+      state.gitWorktreeInfo = null;
+      updateComposerWorkspace();
+      return;
+    }
+    try {
+      const result = await request(`/api/worktrees?cwd=${encodeURIComponent(cwd)}`);
+      if (worktreeInfoToken !== token) return;
+      state.gitWorktreeInfo = result?.isGit ? result : { isGit: false };
+    } catch {
+      if (worktreeInfoToken !== token) return;
+      state.gitWorktreeInfo = { isGit: false };
+    }
+    updateComposerWorkspace();
   }
 
   function updateComposerWorkspace() {
     const button = $('#composer-workspace');
     if (!button) return;
+    const newThread = !state.threadId;
     // Only a not-yet-created thread can still choose its project/folder.
-    button.classList.toggle('hidden', Boolean(state.threadId));
-    $('#save-project')?.classList.toggle('hidden', Boolean(state.threadId));
+    button.classList.toggle('hidden', !newThread);
+    $('#save-project')?.classList.toggle('hidden', !newThread);
+    $('#composer-worktree')?.classList.toggle('hidden', !(newThread && state.gitWorktreeInfo?.isGit));
     const label = button.querySelector('.composer-workspace-name');
     if (label) label.textContent = state.workspaceChoice?.name || 'Choose folder';
+  }
+
+  function closeComposerWorktreePopover() {
+    $('#composer-worktree-popover')?.classList.add('hidden');
+    const input = $('#composer-worktree-search');
+    if (input) input.value = '';
+    worktreeResultIndex = -1;
+  }
+
+  function renderWorktreeBranches() {
+    const wrap = $('#composer-worktree-results');
+    if (!wrap) return;
+    wrap.replaceChildren();
+    worktreeResultIndex = -1;
+    if (!state.worktreeBranches.length) {
+      const empty = document.createElement('p');
+      empty.textContent = state.worktreeLoading ? 'Loading branches…' : 'No matching branches';
+      wrap.append(empty);
+      wrap.classList.remove('hidden');
+      return;
+    }
+    state.worktreeBranches.forEach((branch, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'workspace-result worktree-result';
+      button.dataset.index = index;
+      const name = document.createElement('span');
+      name.textContent = branch.name;
+      const kind = document.createElement('small');
+      kind.textContent = `${branch.kind} · ${formatDate(branch.updatedAt * 1000)}`;
+      kind.title = branch.commit || '';
+      button.append(name, kind);
+      button.addEventListener('click', () => createComposerWorktree(branch));
+      wrap.append(button);
+    });
+    wrap.classList.remove('hidden');
+  }
+
+  async function loadComposerWorktreeBranches(query = '') {
+    const token = ++worktreeSearchToken;
+    state.worktreeLoading = true;
+    renderWorktreeBranches();
+    try {
+      const result = await request(`/api/worktrees?cwd=${encodeURIComponent(state.cwd)}&query=${encodeURIComponent(query)}`);
+      if (worktreeSearchToken !== token) return;
+      state.worktreeBranches = Array.isArray(result?.branches) ? result.branches : [];
+      state.gitWorktreeInfo = result?.isGit ? result : { isGit: false };
+    } catch {
+      if (worktreeSearchToken !== token) return;
+      state.worktreeBranches = [];
+    } finally {
+      if (worktreeSearchToken === token) {
+        state.worktreeLoading = false;
+        renderWorktreeBranches();
+      }
+    }
+  }
+
+  async function createComposerWorktree(branch) {
+    if (state.worktreeCreating) return;
+    state.worktreeCreating = true;
+    const button = $('#composer-worktree');
+    if (button) button.textContent = '…';
+    try {
+      const result = await request('/api/worktrees', {
+        method: 'POST',
+        body: JSON.stringify({ cwd: state.gitWorktreeInfo?.root || state.cwd, branch: branch.name }),
+      });
+      const worktree = result.worktree;
+      if (!worktree?.path) throw new Error('Codex WebUI did not return a worktree path');
+      const repositoryName = (worktree.root || state.cwd).split('/').filter(Boolean).pop() || 'repository';
+      setWorkspaceChoice({
+        path: worktree.path,
+        name: `${repositoryName}/${worktree.branch}`,
+        kind: 'worktree',
+      });
+      closeComposerWorktreePopover();
+      toast(`Worktree created: ${worktree.branch}`);
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      state.worktreeCreating = false;
+      if (button) button.textContent = '⎇';
+    }
   }
 
   function closeComposerWorkspacePopover() {
@@ -2564,7 +2682,7 @@ if ($('#composer-form')) {
       const savedThread = localStorage.getItem('codex-webui-active-thread');
       const resumable = state.threads.find((thread) => thread.id === savedThread)
         || state.threads.find((thread) => state.activeThreadIds.has(thread.id));
-      if (resumable) {
+      if (resumable && !state.navigationChosen) {
         await openThread(resumable.id);
         const replay = state.reconnectEvents.filter((entry) => entry.threadId === resumable.id);
         state.reconnectEvents = [];
@@ -2691,12 +2809,54 @@ if ($('#composer-form')) {
       closeComposerWorkspacePopover();
       return;
     }
+    closeComposerWorktreePopover();
     popover.classList.remove('hidden');
     const input = $('#composer-workspace-search');
     input.value = '';
     renderWorkspaceResultsInto($('#composer-workspace-results'), '', closeComposerWorkspacePopover);
     input.focus();
   });
+  $('#composer-worktree')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    const popover = $('#composer-worktree-popover');
+    if (!popover) return;
+    if (!popover.classList.contains('hidden')) {
+      closeComposerWorktreePopover();
+      return;
+    }
+    closeComposerWorkspacePopover();
+    popover.classList.remove('hidden');
+    const input = $('#composer-worktree-search');
+    input.value = '';
+    loadComposerWorktreeBranches('').catch(() => {});
+    input.focus();
+  });
+  const composerWorktreeInput = $('#composer-worktree-search');
+  if (composerWorktreeInput) {
+    composerWorktreeInput.addEventListener('input', () => loadComposerWorktreeBranches(composerWorktreeInput.value).catch(() => {}));
+    composerWorktreeInput.addEventListener('keydown', (event) => {
+      const rows = [...document.querySelectorAll('#composer-worktree-results .workspace-result')];
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeComposerWorktreePopover();
+        composerWorktreeInput.blur();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        const index = worktreeResultIndex >= 0 ? worktreeResultIndex : 0;
+        rows.find((row) => Number(row.dataset.index) === index)?.click();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!rows.length) return;
+        if (event.key === 'ArrowDown') worktreeResultIndex = Math.min(worktreeResultIndex + 1, rows.length - 1);
+        else worktreeResultIndex = Math.max(worktreeResultIndex - 1, 0);
+        rows.forEach((row) => row.classList.toggle('active', Number(row.dataset.index) === worktreeResultIndex));
+        rows.find((row) => Number(row.dataset.index) === worktreeResultIndex)?.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    composerWorktreeInput.addEventListener('blur', () => {
+      setTimeout(closeComposerWorktreePopover, 150);
+    });
+  }
   const composerWorkspaceInput = $('#composer-workspace-search');
   if (composerWorkspaceInput) {
     composerWorkspaceInput.addEventListener('focus', () => renderWorkspaceResultsInto($('#composer-workspace-results'), composerWorkspaceInput.value, closeComposerWorkspacePopover));

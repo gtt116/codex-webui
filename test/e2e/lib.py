@@ -107,18 +107,22 @@ class Browser:
                 " document.addEventListener(n, () => window.__tc[n[5] === 's' ? 's' : n[5] === 'm' ? 'm' : 'e']++, {capture: true}));")
         # The shared daemon often has other sessions running; the page would
         # auto-resume one of them (openThread closes the sidebar mid-test).
-        # A late-arriving openThread can re-activate after the click, so keep
-        # clicking until the idle state sticks.
+        # loadThreads() can take seconds, so wait for its first render before
+        # clicking New thread. Clicking earlier lets initialize() call
+        # openThread() afterwards and re-activate that thread mid-test.
         if force_new_thread:
             deadline = time.time() + 10
             while time.time() < deadline:
+                if self.ev("!!document.querySelector('#thread-list .thread-item')"):
+                    break
+                time.sleep(0.1)
+            self.new_thread()
+            time.sleep(0.6)
+            if self.running() or self.ev("localStorage.getItem('codex-webui-active-thread')"):
                 self.new_thread()
-                if not self.running():
-                    time.sleep(0.6)
-                    if not self.running():
-                        return
-                time.sleep(0.2)
-            raise RuntimeError('could not reach a clean New-thread state')
+                time.sleep(0.6)
+            if self.running() or self.ev("localStorage.getItem('codex-webui-active-thread')"):
+                raise RuntimeError('could not reach a clean New-thread state')
 
     def new_thread(self):
         self.ev("document.getElementById('new-thread').click()")
