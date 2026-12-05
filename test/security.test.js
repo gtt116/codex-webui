@@ -237,6 +237,8 @@ test('sending while running queues silently via the Codex server queue', () => {
   assert.match(app, /queued-steer/);
   // A thread switch must supersede an in-flight queue fetch.
   assert.match(app, /a thread switch superseded this fetch/);
+  // And an in-flight resync: a stale reply re-armed running on New Thread.
+  assert.match(app, /state\.threadId !== threadId\) return;/);
   // Queued items carry user content only, so steering stays clean.
   assert.doesNotMatch(app, /systemPrompt: workspaceSystemPrompt\(\),\s*\n\s*amtToolsEnabled/);
   // The app-server drains the queue itself when a turn completes.

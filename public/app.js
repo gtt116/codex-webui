@@ -1571,14 +1571,18 @@ if ($('#composer-form')) {
   }
 
   async function resyncThread({ force = false } = {}) {
-    if (!state.threadId) return;
+    const threadId = state.threadId;
+    if (!threadId) return;
     if (state.resyncInFlight) {
       state.resyncPending = { force: Boolean(force || state.resyncPending?.force) };
       return;
     }
     state.resyncInFlight = true;
     try {
-      const result = await request(`/api/threads/${encodeURIComponent(state.threadId)}`);
+      const result = await request(`/api/threads/${encodeURIComponent(threadId)}`);
+      // New Thread / a thread switch can land while this fetch is in flight;
+      // applying the stale reply would flip running on the new state.
+      if (state.threadId !== threadId) return;
       const thread = result.thread || result;
       cacheThread(state.threadId, thread);
       const nextFp = historyFingerprint(thread);
