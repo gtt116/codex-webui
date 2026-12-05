@@ -1048,6 +1048,63 @@ if ($('#composer-form')) {
     try { localStorage.removeItem(draftKey()); } catch { /* ignore */ }
   }
 
+  function base64UrlToUint8Array(value) {
+    const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const raw = atob(padded);
+    const output = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  async function syncWebPush() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      const prefs = state.prefs || loadPrefs();
+      const existing = await registration.pushManager.getSubscription();
+      if (!prefs.notifyOnComplete) {
+        if (existing) {
+          await request('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: existing.endpoint }) });
+          await existing.unsubscribe();
+        }
+        return;
+      }
+      // iOS only exposes Notification inside an installed home-screen web app.
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      let subscription = existing;
+      if (!subscription) {
+        const { publicKey } = await request('/api/push/key');
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToUint8Array(publicKey),
+        });
+      }
+      await request('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify(subscription.toJSON()),
+      });
+    } catch (error) {
+      console.warn('web push sync failed:', error.message);
+    }
+  }
+
+  async function requestPushPermissionAndSubscribe() {
+    if (typeof Notification === 'undefined') {
+      toast('This app cannot show notifications yet', 'error');
+      return;
+    }
+    if (Notification.permission === 'default') {
+      // iOS requires a user gesture: this runs from the prefs save click.
+      const result = await Notification.requestPermission();
+      if (result !== 'granted') {
+        toast('Notifications blocked in system settings', 'error');
+        return;
+      }
+    }
+    await syncWebPush();
+  }
+
   function notifyTurnComplete(title = 'Codex finished') {
     const prefs = state.prefs || loadPrefs();
     if (!prefs.notifyOnComplete) return;
@@ -2379,6 +2436,7 @@ if ($('#composer-form')) {
         else setWorkspaceChoice(workspaceEntries()[0] || null);
       }
       connectEvents();
+      syncWebPush();
       request('/api/status').then(() => setConnected(true)).catch(() => {});
       await loadThreads();
       const prefs = state.prefs || loadPrefs();
@@ -2738,9 +2796,8 @@ if ($('#composer-form')) {
     };
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
-    if (partial.notifyOnComplete && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
+    if (partial.notifyOnComplete) requestPushPermissionAndSubscribe();
+    else syncWebPush();
     toast('Preferences saved');
   }
 

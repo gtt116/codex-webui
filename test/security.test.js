@@ -85,7 +85,7 @@ test('refresh reconnects SSE immediately and restores active plan events', () =>
   assert.match(server, /this\.recentEvents = \[\]/);
   assert.match(server, /recentEvents: bridge\.recentEvents/);
   assert.match(app, /reconnectEvents/);
-  assert.match(app, /connectEvents\(\);\s*request\('\/api\/status'\)/);
+  assert.match(app, /connectEvents\(\);\s*syncWebPush\(\);\s*request\('\/api\/status'\)/);
   assert.match(app, /for \(const entry of replay\) handleCodexEvent\(entry\.event\)/);
   assert.match(app, /Fresh thread history is authoritative/);
   assert.doesNotMatch(app, /Boolean\(activeTurn\) \|\| state\.activeThreadIds\.has/);
@@ -276,6 +276,26 @@ test('markdown renders GFM tables with alignment and escaped pipes', () => {
   assert.match(app, /\(\?<\!\\\\\)\\\|/); // cells split on unescaped pipes only
   assert.match(app, /md-table-wrap/);
   assert.match(css, /\.md-table-wrap/);
+});
+
+test('web push ships dependency-free and never trusts private endpoints', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.dependencies, undefined, 'the server stays dependency-free');
+  const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
+  assert.match(sw, /addEventListener\('push'/);
+  assert.match(sw, /showNotification/);
+  assert.match(server, /VAPID_STORE/);
+  assert.match(server, /PUSH_STORE/);
+  assert.match(server, /generateVapidKeys\(\)/);
+  assert.match(server, /sendTurnCompletionPush/);
+  assert.match(server, /'\/api\/push\/subscribe'/);
+  assert.match(server, /'\/api\/push\/unsubscribe'/);
+  assert.match(server, /'\/sw\.js'/); // the SW script is fetched without cookies
+  // The server POSTs to the stored endpoint later: refuse loopback/private targets.
+  assert.match(server, /Push endpoint must not point at this machine/);
+  assert.match(server, /webpush\.sendWebPush/);
+  assert.match(app, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
+  assert.match(app, /pushManager\.subscribe/);
 });
 
 test('slash command menu covers the CLI catalog and supports keyboard selection', () => {
