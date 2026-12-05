@@ -726,6 +726,17 @@ async function api(req, res, pathname) {
       result = await bridge.request('thread/name/set', { threadId, name });
     } else if (action === 'fork') {
       result = await bridge.request('thread/fork', { threadId });
+    } else if (action === 'pin') {
+      // Codex models pinning as membership in the built-in Pinned thread section.
+      const pinned = body.pinned !== false;
+      let sectionId = null;
+      if (pinned) {
+        const sections = await bridge.request('threadSection/list', {});
+        const section = (sections.data || []).find((entry) => String(entry.name).toLowerCase() === 'pinned');
+        if (!section) return json(res, 502, { error: 'Pinned section unavailable' });
+        sectionId = section.id;
+      }
+      result = await bridge.request('thread/section/move', { threadId, sectionId });
     } else if (action === 'archive') {
       result = await bridge.request('thread/archive', { threadId });
     } else {

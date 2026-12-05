@@ -779,20 +779,22 @@ if ($('#composer-form')) {
     return Number.isNaN(date.valueOf()) ? '' : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
-  function loadPinnedIds() {
-    try { return new Set(JSON.parse(localStorage.getItem('codex-webui-pinned') || '[]')); }
-    catch { return new Set(); }
+  function isThreadPinned(thread) {
+    return String(thread?.section?.name || '').toLowerCase() === 'pinned';
   }
-  function savePinnedIds(set) {
-    localStorage.setItem('codex-webui-pinned', JSON.stringify([...set]));
-  }
-  function togglePin(id, event) {
+  async function togglePin(thread, event) {
     event.stopPropagation();
-    const set = loadPinnedIds();
-    if (set.has(id)) set.delete(id);
-    else set.add(id);
-    savePinnedIds(set);
-    renderThreads();
+    const pinned = isThreadPinned(thread);
+    try {
+      await request(`/api/threads/${encodeURIComponent(thread.id)}/commands/pin`, {
+        method: 'POST',
+        body: JSON.stringify({ pinned: !pinned }),
+      });
+      thread.section = !pinned ? { ...(thread.section || {}), name: 'Pinned' } : null;
+      renderThreads();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   }
 
   function needsInputThreadId() {
@@ -819,9 +821,9 @@ if ($('#composer-form')) {
     if ($('#fleet-idle')) $('#fleet-idle').textContent = `${idle} idle`;
   }
 
+  let threadRenderSignature = '';
   function renderThreads() {
     const list = $('#thread-list');
-    list.replaceChildren();
     const query = ($('#session-search')?.value || '').trim().toLowerCase();
     let threads = [...state.threads];
     if (query) {
@@ -832,10 +834,9 @@ if ($('#composer-form')) {
     }
     if (state.fleetFilter === 'working') threads = threads.filter((t) => state.activeThreadIds.has(t.id));
     else if (state.fleetFilter === 'needs') threads = threads.filter((t) => t.id === needsInputThreadId());
-    const pinned = loadPinnedIds();
     threads.sort((a, b) => {
-      const ap = pinned.has(a.id) ? 0 : 1;
-      const bp = pinned.has(b.id) ? 0 : 1;
+      const ap = isThreadPinned(a) ? 0 : 1;
+      const bp = isThreadPinned(b) ? 0 : 1;
       if (ap !== bp) return ap - bp;
       const aw = state.activeThreadIds.has(a.id) ? 0 : 1;
       const bw = state.activeThreadIds.has(b.id) ? 0 : 1;
@@ -843,6 +844,27 @@ if ($('#composer-form')) {
       return 0;
     });
     updateFleetStrip();
+    // Fleet status events re-render on every turn transition; rebuilding the
+    // DOM mid-gesture cancels iOS touch scrolling and resets the position.
+    // Skip no-op rebuilds and restore scrollTop when the list really changes.
+    const signature = JSON.stringify([
+      query, state.fleetFilter, state.threadId, state.pendingApproval?.id || null,
+      threads.map((t) => [
+        t.id, threadTitle(t), t.cwd || '',
+        t.updatedAt || t.updated_at || t.createdAt || t.created_at,
+        isThreadPinned(t), state.activeThreadIds.has(t.id),
+      ]),
+    ]);
+    if (signature === threadRenderSignature) return;
+    threadRenderSignature = signature;
+    const scrollTop = list.scrollTop;
+    list.replaceChildren();
+    if (threads.some(isThreadPinned)) {
+      const heading = document.createElement('h3');
+      heading.className = 'thread-group-label';
+      heading.textContent = 'Pinned';
+      list.append(heading);
+    }
     if (!threads.length) {
       const empty = document.createElement('p');
       empty.className = 'thread-item';
@@ -868,11 +890,13 @@ if ($('#composer-form')) {
         title.append(activity);
       }
       title.append(titleText);
+      const pinned = isThreadPinned(thread);
       const pin = document.createElement('span');
-      pin.className = `pin-btn${pinned.has(thread.id) ? ' pinned' : ''}`;
-      pin.textContent = pinned.has(thread.id) ? '★' : '☆';
-      pin.title = pinned.has(thread.id) ? 'Unpin' : 'Pin';
-      pin.addEventListener('click', (e) => togglePin(thread.id, e));
+      pin.className = `pin-btn${pinned ? ' pinned' : ''}`;
+      pin.textContent = pinned ? '★' : '☆';
+      pin.title = pinned ? 'Unpin' : 'Pin';
+      pin.setAttribute('role', 'button');
+      pin.addEventListener('click', (e) => togglePin(thread, e));
       row.append(title, pin);
       const meta = document.createElement('span');
       const status = state.activeThreadIds.has(thread.id) ? 'working' : 'idle';
@@ -885,6 +909,7 @@ if ($('#composer-form')) {
       button.addEventListener('click', () => openThread(thread.id));
       list.append(button);
     }
+    list.scrollTop = scrollTop;
   }
 
   function draftKey() {
