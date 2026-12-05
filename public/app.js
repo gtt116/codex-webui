@@ -2789,7 +2789,6 @@ if ($('#composer-form')) {
     if (event.target === tipModal) closeTipModal();
   });
   $('#open-prefs')?.addEventListener('click', openPrefsModal);
-  $('#open-gallery')?.addEventListener('click', openGallery);
   $('#close-gallery')?.addEventListener('click', () => galleryModal?.classList.add('hidden'));
   $('#refresh-gallery')?.addEventListener('click', () => loadGallery().catch((e) => toast(e.message, 'error')));
   $('#gallery-filter')?.addEventListener('change', renderGallery);

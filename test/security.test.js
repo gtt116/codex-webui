@@ -208,6 +208,7 @@ test('authenticated gallery lists only allowlisted safe files from confined root
   assert.match(server, /pathname === '\/api\/gallery'/);
   assert.match(server, /pathname === '\/api\/file'/);
   assert.match(html, /id="gallery-modal"/);
+  assert.doesNotMatch(html, /id="open-gallery"/);
   assert.match(html, /id="pref-permission-mode"/);
   assert.match(app, /function renderGallery/);
 });
