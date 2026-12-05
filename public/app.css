@@ -65,6 +65,10 @@ html, body {
      pinch-zoom stays available. */
   touch-action: manipulation;
 }
+/* Home-screen (standalone) mode: keep the composer clear of the home indicator. */
+@media (display-mode: standalone) {
+  body { padding-bottom: env(safe-area-inset-bottom); }
+}
 body {
   background: var(--bg);
   color: var(--text);

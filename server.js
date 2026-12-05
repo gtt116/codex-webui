@@ -483,7 +483,7 @@ function serveStatic(req, res, pathname) {
   const relative = pathname === '/' ? 'index.html' : pathname.slice(1);
   const file = path.resolve(PUBLIC_ROOT, relative);
   if (!file.startsWith(`${PUBLIC_ROOT}${path.sep}`) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
-  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   res.writeHead(200, secureHeaders({ 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }));
   fs.createReadStream(file).pipe(res);
   return true;
@@ -860,7 +860,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`);
     if (!sameOrigin(req)) return json(res, 403, { error: 'Origin rejected' });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname);
-    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js']);
+    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js', '/favicon.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
     if (!authenticated(req) && !publicAssets.has(url.pathname)) {
       res.writeHead(302, secureHeaders({ Location: '/login.html' }));
       return res.end();
