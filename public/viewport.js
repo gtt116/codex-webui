@@ -13,6 +13,17 @@
     style.setProperty('--app-top', top + 'px');
     style.setProperty('--app-left', left + 'px');
   }
+  // Webviews ignore touch-action for double-tap zoom, so swallow the second
+  // tap of a double tap unless it lands on something meant to be tapped twice.
+  var lastTap = 0;
+  document.addEventListener('touchend', function (event) {
+    var now = Date.now();
+    var el = event.target;
+    var interactive = el && el.closest && el.closest('button, a, input, textarea, select, label, [role="button"]');
+    if (!interactive && now - lastTap < 320) event.preventDefault();
+    lastTap = now;
+  }, { passive: false });
+
   sync();
   window.addEventListener('resize', sync);
   window.addEventListener('orientationchange', sync);
