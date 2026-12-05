@@ -614,6 +614,7 @@ select {
 .secondary { color: var(--text); background: var(--panel-3); border-color: var(--border-strong); }
 .danger { color: var(--danger-text); background: var(--danger-bg); border-color: var(--danger-border); }
 .danger.subtle { padding: 6px 10px; }
+.danger.armed { color: var(--danger-bg); background: var(--danger-text); border-color: var(--danger-text); }
 
 .composer-wrap {
   grid-row: 3;

@@ -84,6 +84,8 @@ if ($('#composer-form')) {
     catchupTimers: [],
     lastEventAt: 0,
     awaitingTurn: false,
+    stopArmTimer: null,
+    stopArmedAt: 0,
     optimisticUsers: [],
     sessionTokens: 0,
     lastTurnTokens: 0,
@@ -126,8 +128,8 @@ if ($('#composer-form')) {
     { name: 'permissions', description: 'Change approval and sandbox permissions', action: () => openPrefsModal() },
     { name: 'status', description: 'Show session status and usage', action: showSessionStatus },
     { name: 'usage', description: 'Refresh and show account usage', action: showAccountUsage },
-    { name: 'stop', description: 'Stop the active WebUI turn', action: () => $('#interrupt').click() },
-    { name: 'clean', description: 'Alias for /stop in the terminal CLI', action: () => $('#interrupt').click() },
+    { name: 'stop', description: 'Stop the active WebUI turn', action: () => interruptTurn() },
+    { name: 'clean', description: 'Alias for /stop in the terminal CLI', action: () => interruptTurn() },
     { name: 'files', description: 'Open WebUI files and images', action: () => openGallery(), webui: true },
     { name: 'prefs', description: 'Open WebUI preferences', action: () => openPrefsModal(), webui: true },
     { name: 'export', description: 'Export this chat as Markdown', action: () => exportThreadMarkdown(), webui: true },
@@ -336,7 +338,7 @@ if ($('#composer-form')) {
     clearAttachments();
     $('#queue-choice').classList.add('hidden');
     saveMessageQueue();
-    if (interrupt) $('#interrupt').click();
+    if (interrupt) interruptTurn();
   }
   function flushMessageQueue() {
     if (state.running) return;
@@ -751,6 +753,29 @@ if ($('#composer-form')) {
     localStorage.setItem('codex-webui-activity-panel', open ? 'open' : 'closed');
   }
 
+  function resetStopConfirm() {
+    clearTimeout(state.stopArmTimer);
+    state.stopArmTimer = null;
+    const button = $('#interrupt');
+    button.classList.remove('armed');
+    button.textContent = 'Stop';
+  }
+
+  async function interruptTurn() {
+    if (!state.threadId || !state.turnId) return;
+    try {
+      await request(`/api/threads/${encodeURIComponent(state.threadId)}/turns/${encodeURIComponent(state.turnId)}/interrupt`, { method: 'POST', body: '{}' });
+      setRunning(false);
+      state.awaitingTurn = false;
+      stopResyncLoop();
+      clearCatchupTimers();
+      finalizeStreamingMessage();
+      resyncThread({ force: true });
+      addEvent('Turn interrupted');
+      flushMessageQueue();
+    } catch (error) { toast(error.message, 'error'); }
+  }
+
   function setRunning(running) {
     state.running = running;
     if (state.threadId) {
@@ -759,6 +784,7 @@ if ($('#composer-form')) {
     }
     updateRunStatus();
     $('#interrupt').classList.toggle('hidden', !running);
+    if (!running) resetStopConfirm();
     $('.send-button').disabled = false;
     $('.workspace').classList.toggle('has-activity', state.activeThreadIds.size > 0);
     $('#activity-state-label').textContent = running ? 'Working now' : 'Waiting for work';
@@ -2360,17 +2386,20 @@ if ($('#composer-form')) {
   });
   $('#interrupt').addEventListener('click', async () => {
     if (!state.threadId || !state.turnId) return;
-    try {
-      await request(`/api/threads/${encodeURIComponent(state.threadId)}/turns/${encodeURIComponent(state.turnId)}/interrupt`, { method: 'POST', body: '{}' });
-      setRunning(false);
-      state.awaitingTurn = false;
-      stopResyncLoop();
-      clearCatchupTimers();
-      finalizeStreamingMessage();
-      resyncThread({ force: true });
-      addEvent('Turn interrupted');
-      flushMessageQueue();
-    } catch (error) { toast(error.message, 'error'); }
+    const button = $('#interrupt');
+    if (!state.stopArmTimer) {
+      button.classList.add('armed');
+      button.textContent = 'Confirm stop';
+      state.stopArmedAt = Date.now();
+      state.stopArmTimer = setTimeout(resetStopConfirm, 5000);
+      return;
+    }
+    if (Date.now() - state.stopArmedAt < 350) return; // a rapid double-tap is still one intent
+    resetStopConfirm();
+    await interruptTurn();
+  });
+  document.addEventListener('click', (event) => {
+    if (state.stopArmTimer && !event.target.closest?.('#interrupt')) resetStopConfirm();
   });
   $$('.suggestions button').forEach((button) => button.addEventListener('click', () => sendMessage(button.dataset.prompt)));
   $$('.approval-actions button').forEach((button) => button.addEventListener('click', () => decideApproval(button.dataset.decision)));
