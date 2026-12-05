@@ -2104,12 +2104,13 @@ if ($('#composer-form')) {
   document.addEventListener('touchstart', (event) => {
     edgeSwipe = null;
     if (event.touches.length !== 1 || !mobileLayout.matches) return;
-    const touch = event.touches[0];
-    if (touch.clientX <= 32) edgeSwipe = { x: touch.clientX, y: touch.clientY };
+    const touch = event.changedTouches[0];
+    if (touch.clientX <= 32) edgeSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
   }, { passive: true });
   document.addEventListener('touchmove', (event) => {
-    if (!edgeSwipe || event.touches.length !== 1) return;
-    const touch = event.touches[0];
+    if (!edgeSwipe) return;
+    const touch = [...event.touches].find((t) => t.identifier === edgeSwipe.id);
+    if (!touch) return;
     const dx = touch.clientX - edgeSwipe.x;
     const dy = touch.clientY - edgeSwipe.y;
     // Horizontal-dominant swipe: vertical drags (scrolling) must not trigger.
@@ -2117,6 +2118,9 @@ if ($('#composer-form')) {
       edgeSwipe = null;
       $('#sidebar').classList.add('open');
     }
+  }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    if (edgeSwipe && [...event.changedTouches].some((t) => t.identifier === edgeSwipe.id)) edgeSwipe = null;
   }, { passive: true });
   $('#session-search')?.addEventListener('input', () => renderThreads());
   $('#copy-last')?.addEventListener('click', copyLastAssistant);
