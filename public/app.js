@@ -110,7 +110,7 @@ if ($('#composer-form')) {
     accent: 'green',
     amtToolsEnabled: false,
     notifyOnComplete: false,
-    permissionMode: 'moderate',
+    permissionMode: '',
   };
   const CLI_ONLY = 'Available in the terminal CLI; its TUI flow is not exposed by app-server.';
   const WEBUI_COMMANDS = [
@@ -279,6 +279,14 @@ if ($('#composer-form')) {
     let stored = {};
     try { stored = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; }
     catch { stored = {}; }
+    // v1 defaulted to 'moderate', which silently overrode codex configs that run
+    // with full access. Reset that legacy default once to "follow config".
+    let migrated = false;
+    if (stored.permissionMode === 'moderate' && stored.permissionMigrated !== true) {
+      stored.permissionMode = '';
+      stored.permissionMigrated = true;
+      migrated = true;
+    }
     state.prefs = {
       ...DEFAULT_PREFS,
       ...stored,
@@ -287,6 +295,7 @@ if ($('#composer-form')) {
         ...(stored.systemPromptByWorkspace || {}),
       },
     };
+    if (migrated) localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
     return state.prefs;
   }
 
@@ -375,10 +384,10 @@ if ($('#composer-form')) {
     if ($('#pref-accent')) $('#pref-accent').value = prefs.accent || 'green';
     if ($('#pref-amt-tools-enabled')) $('#pref-amt-tools-enabled').checked = Boolean(prefs.amtToolsEnabled);
     if ($('#pref-notify-complete')) $('#pref-notify-complete').checked = Boolean(prefs.notifyOnComplete);
-    if ($('#pref-permission-mode')) $('#pref-permission-mode').value = prefs.permissionMode || 'moderate';
-    const labels = { restrictive: 'Restrictive', moderate: 'Moderate', yolo: 'YOLO' };
-    if ($('#permission-pill')) $('#permission-pill').textContent = labels[prefs.permissionMode] || labels.moderate;
-    if ($('#permission-note')) $('#permission-note').textContent = `${labels[prefs.permissionMode] || labels.moderate} permissions`;
+    if ($('#pref-permission-mode')) $('#pref-permission-mode').value = prefs.permissionMode || '';
+    const labels = { '': 'Default', restrictive: 'Restrictive', moderate: 'Moderate', yolo: 'YOLO' };
+    if ($('#permission-pill')) $('#permission-pill').textContent = labels[prefs.permissionMode] || labels[''];
+    if ($('#permission-note')) $('#permission-note').textContent = `${labels[prefs.permissionMode] || labels['']} permissions`;
   }
 
   function formatTokens(n) {
@@ -2169,7 +2178,7 @@ if ($('#composer-form')) {
       accent: $('#pref-accent')?.value || 'green',
       amtToolsEnabled: Boolean($('#pref-amt-tools-enabled')?.checked),
       notifyOnComplete: Boolean($('#pref-notify-complete')?.checked),
-      permissionMode: $('#pref-permission-mode')?.value || 'moderate',
+      permissionMode: $('#pref-permission-mode')?.value ?? '',
     };
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
