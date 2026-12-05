@@ -681,7 +681,6 @@ async function api(req, res, pathname) {
           : permissions.sandboxPolicy.type === 'workspaceWrite' ? 'workspace-write' : 'read-only',
       } : {}),
       personality: body.personality || null,
-      effort: body.effort || null,
     });
     return json(res, 201, result);
   }

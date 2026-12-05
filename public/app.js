@@ -106,7 +106,6 @@ if ($('#composer-form')) {
 
   const PREFS_KEY = 'codex-webui-prefs-v1';
   const DEFAULT_PREFS = {
-    defaultEffort: '',
     systemPrompt: '',
     systemPromptByWorkspace: {},
     autoScroll: true,
@@ -308,7 +307,6 @@ if ($('#composer-form')) {
   function savePrefs(partial = {}) {
     state.prefs = { ...loadPrefs(), ...partial };
     localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
-    if (partial.defaultEffort && $('#effort')) $('#effort').value = partial.defaultEffort;
     applyPrefsToUi();
     return state.prefs;
   }
@@ -461,10 +459,6 @@ if ($('#composer-form')) {
     document.body.dataset.accent = ['green', 'blue', 'purple', 'gold'].includes(prefs.accent) ? prefs.accent : 'green';
     document.body.dataset.density = prefs.density === 'compact' ? 'compact' : 'comfortable';
     state.followOutput = prefs.autoScroll !== false;
-    if ($('#effort') && prefs.defaultEffort && !$('#effort').value) {
-      $('#effort').value = prefs.defaultEffort;
-    }
-    if ($('#pref-default-effort')) $('#pref-default-effort').value = prefs.defaultEffort || '';
     if ($('#pref-system-prompt')) $('#pref-system-prompt').value = workspaceSystemPrompt();
     if ($('#pref-auto-scroll')) $('#pref-auto-scroll').checked = prefs.autoScroll !== false;
     if ($('#pref-auto-activity')) $('#pref-auto-activity').checked = prefs.autoActivity !== false;
@@ -1688,10 +1682,6 @@ if ($('#composer-form')) {
     $('#active-workspace').textContent = state.cwd || '';
     closeComposerWorkspacePopover();
     updateComposerWorkspace();
-    if ($('#effort') && prefs.defaultEffort && !$('#effort').value) {
-      $('#effort').value = prefs.defaultEffort;
-    }
-    if ($('#pref-default-effort')) $('#pref-default-effort').value = prefs.defaultEffort || '';
     if ($('#pref-system-prompt')) $('#pref-system-prompt').value = workspaceSystemPrompt();
     renderHistory(thread);
     renderActivityHistory(thread);
@@ -1923,10 +1913,6 @@ if ($('#composer-form')) {
       clearCatchupTimers();
       startResyncLoop();
       setTimeout(() => resyncThread({ force: false }), 1200);
-      const effort = $('#effort').value || prefs.defaultEffort || null;
-      if (effort) {
-        try { localStorage.setItem('codex-webui-last-effort', effort); } catch { /* ignore */ }
-      }
       const result = await request(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
         method: 'POST',
         body: JSON.stringify({
@@ -1934,7 +1920,6 @@ if ($('#composer-form')) {
           cwd: state.cwd,
           systemPrompt: workspaceSystemPrompt(),
           amtToolsEnabled: Boolean(prefs.amtToolsEnabled),
-          effort,
           permissionMode: prefs.permissionMode,
           attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })),
         }),
@@ -2431,10 +2416,6 @@ if ($('#composer-form')) {
     setActivityOpen(!$('.workspace').classList.contains('activity-open'));
   });
   $('#close-activity').addEventListener('click', () => setActivityOpen(false));
-  $('#effort')?.addEventListener('change', () => {
-    const value = $('#effort').value || '';
-    if (value) savePrefs({ defaultEffort: value });
-  });
   const composerWorkspaceButton = $('#composer-workspace');
   composerWorkspaceButton?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -2654,7 +2635,6 @@ if ($('#composer-form')) {
       amtToolsEnabled: Boolean($('#pref-amt-tools-enabled')?.checked),
       notifyOnComplete: Boolean($('#pref-notify-complete')?.checked),
       permissionMode: $('#pref-permission-mode')?.value ?? '',
-      defaultEffort: $('#pref-default-effort')?.value || '',
     };
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
