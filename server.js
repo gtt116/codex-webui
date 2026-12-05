@@ -27,7 +27,23 @@ loadEnv(path.join(PROJECT_ROOT, '.env'));
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 4545);
+// Defaults to spawning a private app-server; point this at the ws bridge to
+// attach to the shared `codex app-server` daemon instead.
+const APP_SERVER_CMD = (process.env.CODEX_APP_SERVER_CMD || 'codex app-server').split(' ').filter(Boolean);
 const WORKSPACE_ROOT = fs.realpathSync(process.env.WORKSPACE_ROOT || os.homedir());
+// Threads keep whatever cwd they were created with (Desktop, CLI, older sessions),
+// so several roots can be allowed: WORKSPACE_ROOTS=/disk1,/root,...
+const WORKSPACE_ROOTS = (process.env.WORKSPACE_ROOTS || WORKSPACE_ROOT)
+  .split(',')
+  .map((entry) => entry.trim())
+  .filter(Boolean)
+  .map((entry) => {
+    try { return fs.realpathSync(entry); } catch { return null; }
+  })
+  .filter(Boolean);
+const withinRoots = (resolved) => WORKSPACE_ROOTS.some(
+  (root) => resolved === root || resolved.startsWith(`${root}${path.sep}`),
+);
 const PASSWORD_SALT = process.env.PASSWORD_SALT || '';
 const PASSWORD_HASH = process.env.PASSWORD_HASH || '';
 const SESSION_HOURS = Math.min(168, Math.max(1, Number(process.env.SESSION_HOURS || 24)));
@@ -145,7 +161,14 @@ async function readJson(req, limit = 1024 * 1024) {
 function sameOrigin(req) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return true;
   const origin = req.headers.origin;
-  return origin === `http://${HOST}:${PORT}` || origin === `https://${HOST}:${PORT}`;
+  if (!origin) return false;
+  // Compare against the Host header: with HOST=0.0.0.0 the literal bind address
+  // never matches what the browser sends, which blocks login over the LAN.
+  try {
+    return new URL(origin).host === (req.headers.host || `${HOST}:${PORT}`);
+  } catch {
+    return false;
+  }
 }
 
 function allowedWorkspace(input) {
@@ -153,7 +176,7 @@ function allowedWorkspace(input) {
   let resolved;
   try { resolved = fs.realpathSync(input); }
   catch { throw Object.assign(new Error('Workspace does not exist'), { status: 400 }); }
-  if (resolved !== WORKSPACE_ROOT && !resolved.startsWith(`${WORKSPACE_ROOT}${path.sep}`)) {
+  if (!withinRoots(resolved)) {
     throw Object.assign(new Error('Workspace is outside the allowed root'), { status: 403 });
   }
   if (!fs.statSync(resolved).isDirectory()) throw Object.assign(new Error('Workspace is not a directory'), { status: 400 });
@@ -240,7 +263,7 @@ function allowedImage(input) {
   let resolved;
   try { resolved = fs.realpathSync(input); }
   catch { throw Object.assign(new Error('Image does not exist'), { status: 404 }); }
-  const allowedRoots = [WORKSPACE_ROOT, UPLOAD_ROOT].map((root) => fs.realpathSync(root));
+  const allowedRoots = [...new Set([...WORKSPACE_ROOTS, fs.realpathSync(UPLOAD_ROOT)])];
   if (!allowedRoots.some((root) => resolved === root || resolved.startsWith(`${root}${path.sep}`))) {
     throw Object.assign(new Error('Image is outside the allowed workspace'), { status: 403 });
   }
@@ -323,7 +346,7 @@ class CodexBridge {
       if (!bridgeEnv.GIT_CONFIG_GLOBAL && fs.existsSync(LOCAL_GIT_CONFIG)) {
         bridgeEnv.GIT_CONFIG_GLOBAL = LOCAL_GIT_CONFIG;
       }
-      this.proc = spawn('codex', ['app-server'], {
+      this.proc = spawn(APP_SERVER_CMD[0], APP_SERVER_CMD.slice(1), {
         cwd: WORKSPACE_ROOT,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: bridgeEnv,
