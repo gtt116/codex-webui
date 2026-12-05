@@ -61,6 +61,9 @@ html, body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  /* Double taps should hit the control twice instead of zooming the page;
+     pinch-zoom stays available. */
+  touch-action: manipulation;
 }
 body {
   background: var(--bg);
