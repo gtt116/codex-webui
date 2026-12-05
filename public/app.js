@@ -788,7 +788,8 @@ if ($('#composer-form')) {
     if (currentRunning) pill.lastChild.textContent = ' Working in this chat';
     else if (backgroundCount) pill.lastChild.textContent = ` ${backgroundCount} running in background`;
     else pill.lastChild.textContent = ' Ready';
-    $('.workspace').classList.toggle('has-activity', state.activeThreadIds.size > 0);
+    // Matches the rail's "Working now" label: this chat only, not the fleet.
+    $('.workspace').classList.toggle('has-activity', Boolean(currentRunning));
   }
 
   function setActivityOpen(open) {
@@ -837,7 +838,7 @@ if ($('#composer-form')) {
     renderMessageQueue();
     if (!running) resetStopConfirm();
     $('.send-button').disabled = false;
-    $('.workspace').classList.toggle('has-activity', state.activeThreadIds.size > 0);
+    $('.workspace').classList.toggle('has-activity', running);
     $('#activity-state-label').textContent = running ? 'Working now' : 'Waiting for work';
   }
 
@@ -2154,7 +2155,9 @@ if ($('#composer-form')) {
       renderThreads();
       updateRunStatus();
     }
-    if (eventThreadId && state.threadId && eventThreadId !== state.threadId) return;
+    // New Thread has no threadId: foreign item/turn events must not drive
+    // its running state or render into its (empty) conversation.
+    if (eventThreadId && eventThreadId !== state.threadId) return;
     if (method === 'turn/started') {
       state.turnId = params.turn?.id || params.turnId;
       setRunning(true);

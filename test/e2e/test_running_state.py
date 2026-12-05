@@ -41,10 +41,13 @@ def main():
         pill = browser.ev("""(() => ({
             green: document.getElementById('run-status').classList.contains('online'),
             text: document.getElementById('run-status').textContent.trim(),
+            pulse: document.querySelector('.workspace').classList.contains('has-activity'),
+            pulseColor: getComputedStyle(document.querySelector('.activity-toggle .activity-pulse')).backgroundColor,
         }))()""")
         assert not pill['green'], 'status pill is green while this chat is idle'
         assert 'background' in pill['text'], pill['text']
-        print(f'1. New Thread stays idle after leaving "{title}"; pill gray ("{pill["text"]}"): PASS')
+        assert not pill['pulse'], f'activity pulse still active: {pill["pulseColor"]}'
+        print(f'1. New Thread stays idle after leaving "{title}"; pill gray, pulse gray ("{pill["text"]}"): PASS')
         print('ALL PASS')
         return 0
     finally:

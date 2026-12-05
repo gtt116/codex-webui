@@ -282,6 +282,11 @@ test('the status pill tracks this chat, not the whole fleet', () => {
   // Background threads keep text but must not keep the dot green.
   assert.match(app, /The dot tracks THIS chat/);
   assert.match(app, /classList\.toggle\('online', Boolean\(currentRunning\)\)/);
+  // The activity pulse (rail + topbar toggle) follows the same rule.
+  assert.match(app, /classList\.toggle\('has-activity', Boolean\(currentRunning\)\)/);
+  assert.match(app, /classList\.toggle\('has-activity', running\)/);
+  // Foreign item events must not arm a New Thread's running state.
+  assert.match(app, /if \(eventThreadId && eventThreadId !== state\.threadId\) return;/);
 });
 
 test('web push ships dependency-free and never trusts private endpoints', () => {
