@@ -278,6 +278,12 @@ test('markdown renders GFM tables with alignment and escaped pipes', () => {
   assert.match(css, /\.md-table-wrap/);
 });
 
+test('the status pill tracks this chat, not the whole fleet', () => {
+  // Background threads keep text but must not keep the dot green.
+  assert.match(app, /The dot tracks THIS chat/);
+  assert.match(app, /classList\.toggle\('online', Boolean\(currentRunning\)\)/);
+});
+
 test('web push ships dependency-free and never trusts private endpoints', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.dependencies, undefined, 'the server stays dependency-free');

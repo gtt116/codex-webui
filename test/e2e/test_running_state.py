@@ -32,8 +32,19 @@ def main():
                 leaked = True
                 break
             time.sleep(0.25)
-        assert not leaked, 'New Thread state was re-armed by a stale resync'
-        print(f'1. New Thread stays idle after leaving "{title}": PASS')
+        assert not leaked, 'New Thread state was re-armed: ' + str(browser.ev(
+            "(() => ({running: !document.getElementById('interrupt').classList.contains('hidden'),"
+            " banner: !document.getElementById('running-banner').classList.contains('hidden'),"
+            " tid: localStorage.getItem('codex-webui-active-thread'),"
+            " title: document.getElementById('thread-title').textContent,"
+            " toast: document.querySelector('.toast:not(.hidden)')?.textContent || null}))()"))
+        pill = browser.ev("""(() => ({
+            green: document.getElementById('run-status').classList.contains('online'),
+            text: document.getElementById('run-status').textContent.trim(),
+        }))()""")
+        assert not pill['green'], 'status pill is green while this chat is idle'
+        assert 'background' in pill['text'], pill['text']
+        print(f'1. New Thread stays idle after leaving "{title}"; pill gray ("{pill["text"]}"): PASS')
         print('ALL PASS')
         return 0
     finally:

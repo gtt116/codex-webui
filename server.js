@@ -447,7 +447,15 @@ class CodexBridge {
       }
       if (Array.isArray(message.result?.data)) {
         for (const thread of message.result.data) {
-          if (thread?.id && (thread.name || thread.title)) this.threadNames.set(thread.id, thread.name || thread.title);
+          if (!thread?.id) continue;
+          if (thread.name || thread.title) this.threadNames.set(thread.id, thread.name || thread.title);
+          // thread/list statuses are authoritative for these rows: the bridge
+          // misses events for turns that started before it connected.
+          if (thread.status?.type === 'active' && !this.activeThreads.has(thread.id)) {
+            this.activeThreads.set(thread.id, { threadId: thread.id, turnId: null, activeFlags: [], updatedAt: Date.now() });
+          } else if (thread.status?.type === 'idle') {
+            this.activeThreads.delete(thread.id);
+          }
         }
       }
       return;

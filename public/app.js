@@ -783,7 +783,8 @@ if ($('#composer-form')) {
     const currentRunning = state.threadId && state.activeThreadIds.has(state.threadId);
     const backgroundCount = [...state.activeThreadIds].filter((id) => id !== state.threadId).length;
     const pill = $('#run-status');
-    pill.classList.toggle('online', state.activeThreadIds.size > 0);
+    // The dot tracks THIS chat; background fleet activity stays informational.
+    pill.classList.toggle('online', Boolean(currentRunning));
     if (currentRunning) pill.lastChild.textContent = ' Working in this chat';
     else if (backgroundCount) pill.lastChild.textContent = ` ${backgroundCount} running in background`;
     else pill.lastChild.textContent = ' Ready';
