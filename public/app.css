@@ -533,6 +533,19 @@ select {
   box-shadow: 0 8px 30px rgba(0,0,0,.35); transform: translateX(50%); font-size: 11px;
 }
 .jump-latest:hover { color: var(--on-accent); background: var(--green); border-color: var(--green); }
+.thread-loading {
+  position: absolute; z-index: 4; top: 12px; right: 50%; transform: translateX(50%);
+  display: flex; align-items: center; gap: 8px; padding: 6px 11px;
+  color: var(--text-2); background: var(--raise); border: 1px solid var(--border-strong);
+  border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 11px;
+  pointer-events: none; white-space: nowrap;
+}
+.thread-loading .activity-pulse {
+  background: var(--green); box-shadow: 0 0 10px var(--accent-glow);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.conversation { transition: opacity .15s ease; }
+.main-pane.is-loading .conversation { opacity: .55; }
 .running-banner {
   position: absolute; z-index: 4; right: 50%; bottom: 16px; transform: translateX(50%);
   display: flex; align-items: center; gap: 8px; padding: 7px 12px;
@@ -558,6 +571,7 @@ select {
 .workspace.activity-open .conversation { width: calc(100% - min(340px, 100%)); }
 .workspace.activity-open .jump-latest { margin-right: 170px; }
 .workspace.activity-open .running-banner { margin-right: 170px; }
+.workspace.activity-open .thread-loading { margin-right: 170px; }
 .activity-header {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 70px; padding: 15px 16px; border-bottom: 1px solid var(--border);
@@ -972,6 +986,7 @@ select {
   .workspace.activity-open .conversation { width: 100%; }
   .workspace.activity-open .jump-latest { margin-right: 0; }
   .workspace.activity-open .running-banner { margin-right: 0; }
+  .workspace.activity-open .thread-loading { margin-right: 0; }
   .login-card { padding: 28px 22px; border-radius: 18px; }
   .login-card input { min-height: 48px; font-size: 16px; }
   .login-card .wide { min-height: 48px; }

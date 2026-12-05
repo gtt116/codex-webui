@@ -29,31 +29,46 @@ def main():
         browser.open_main()
         titles = item_titles(browser)
         assert len(titles) >= 3, f'need threads to switch between, got {len(titles)}'
-        first, second = titles[0], titles[1]
+        # items[0] is auto-resumed (and cached) on page load; use uncached rows
+        first, second = titles[1], titles[2]
         print(f'0. {len(titles)} threads available: PASS')
 
         # 1) first open (uncached): drawer closes and the header switches
-        #    immediately, before the thread payload arrives.
+        #    immediately, before the thread payload arrives; a loading pill
+        #    shows and the stale conversation dims while fetching.
         browser.click('#open-sidebar')
         time.sleep(0.2)
         assert browser.ev("document.getElementById('sidebar').classList.contains('open')")
-        browser.ev(f"""(() => {{
+        browser.ev(r"""(() => {
+            // deterministic: delay the first thread/read so the loading state is observable
+            const realFetch = window.fetch.bind(window);
+            window.__delayed = false;
+            window.fetch = (url, opts) => {
+                if (!window.__delayed && String(url).match(/\/api\/threads\/[^/]+$/)) {
+                    window.__delayed = true;
+                    return new Promise((res) => setTimeout(() => res(realFetch(url, opts)), 700));
+                }
+                return realFetch(url, opts);
+            };
             const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[0].click();
-        }})()""")
+            items[1].click();
+        })()""")
         time.sleep(0.1)
         assert not browser.ev("document.getElementById('sidebar').classList.contains('open')"), 'drawer stayed open'
         assert topbar(browser) == first, (topbar(browser), first)
+        assert not browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill missing'
+        assert browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'conversation not dimmed'
         deadline = time.time() + 5
         while time.time() < deadline and not conversation_ready(browser):
             time.sleep(0.1)
         assert conversation_ready(browser), 'first open never rendered'
-        print('1. first open: drawer closed + header switched within 100ms: PASS')
+        assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill never cleared'
+        print('1. first open: header instant, loading pill + dim while fetching, then cleared: PASS')
 
         # 2) switch to a second thread (uncached)
         browser.ev("""(() => {
             const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[1].click();
+            items[2].click();
         })()""")
         deadline = time.time() + 5
         while time.time() < deadline and topbar(browser) != second:
@@ -66,12 +81,14 @@ def main():
         t0 = time.time()
         browser.ev("""(() => {
             const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[0].click();
+            items[1].click();
         })()""")
         time.sleep(0.1)
         elapsed = (time.time() - t0) * 1000
         assert topbar(browser) == first, topbar(browser)
         assert conversation_ready(browser), 'cache hit did not render content'
+        assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill shown on cache hit'
+        assert not browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'dimmed on cache hit'
         assert browser.ev("document.querySelectorAll('#thread-list button.thread-item.active').length") == 1
         print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms: PASS')
 

@@ -1563,6 +1563,11 @@ if ($('#composer-form')) {
     while (state.threadCache.size > 10) state.threadCache.delete(state.threadCache.keys().next().value);
   }
 
+  function setThreadLoading(loading) {
+    $('#thread-loading').classList.toggle('hidden', !loading);
+    $('.main-pane').classList.toggle('is-loading', loading);
+  }
+
   function setActiveThreadItem(id) {
     $$('.thread-item').forEach((button) => button.classList.toggle('active', button.dataset.threadId === id));
   }
@@ -1605,12 +1610,14 @@ if ($('#composer-form')) {
     setActiveThreadItem(id);
     const cached = state.threadCache.get(id);
     if (cached) {
+      setThreadLoading(false); // a superseded fetch may have left it on
       cacheThread(id, cached.thread); // LRU touch
       applyThread(cached.thread, id);
       // Reconcile in the background: re-renders only if the disk history changed.
       resyncThread();
       return;
     }
+    setThreadLoading(true);
     try {
       const result = await request(`/api/threads/${encodeURIComponent(id)}`);
       if (state.openToken !== token) return; // a newer click superseded this load
@@ -1623,10 +1630,14 @@ if ($('#composer-form')) {
       $('#thread-path').textContent = previousPath;
       setActiveThreadItem(state.threadId);
       toast(error.message, 'error');
+    } finally {
+      if (state.openToken === token) setThreadLoading(false);
     }
   }
 
   function newThread() {
+    state.openToken += 1; // cancel any in-flight thread load
+    setThreadLoading(false);
     state.threadId = null;
     localStorage.removeItem('codex-webui-active-thread');
     state.turnId = null;
