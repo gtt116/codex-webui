@@ -290,8 +290,15 @@ test('Mermaid diagrams render locally and are sanitized', () => {
   assert.match(app, /function cloneMermaidSvg/);
   assert.match(app, /function openMermaidModal/);
   assert.match(app, /function closeMermaidModal/);
+  assert.match(app, /function applyMermaidZoom/);
+  assert.match(app, /function zoomMermaid/);
+  assert.match(app, /mermaidViewer\?\.addEventListener\('pointerdown'/);
+  assert.match(app, /mermaidViewer\?\.addEventListener\('wheel'/);
   assert.doesNotMatch(app, /innerHTML\s*=/);
   assert.match(html, /id="mermaid-modal"/);
+  assert.match(html, /id="mermaid-zoom-in"/);
+  assert.match(html, /id="mermaid-zoom-out"/);
+  assert.match(html, /id="mermaid-zoom-reset"/);
   assert.match(css, /\.md-mermaid/);
   assert.match(css, /\.mermaid-modal/);
   assert.match(css, /\.mermaid-viewer > svg/);

@@ -1090,6 +1090,10 @@ if ($('#composer-form')) {
   let mermaidSequence = 0;
   let mermaidZoomSequence = 0;
   let mermaidModalReturnFocus = null;
+  const mermaidZoomState = { scale: 1, x: 0, y: 0 };
+  const mermaidPointers = new Map();
+  let mermaidPan = null;
+  let mermaidPinch = null;
 
   function localImageUrl(value) {
     if (typeof value !== 'string') return null;
@@ -1221,12 +1225,60 @@ if ($('#composer-form')) {
     return clone;
   }
 
+  function applyMermaidZoom() {
+    const viewer = $('#mermaid-viewer');
+    const svg = viewer?.querySelector('svg');
+    if (!svg) return;
+    svg.style.transform = `translate(${mermaidZoomState.x}px, ${mermaidZoomState.y}px) scale(${mermaidZoomState.scale})`;
+    svg.style.transformOrigin = 'center center';
+    svg.style.willChange = 'transform';
+    const label = $('#mermaid-zoom-level');
+    if (label) label.textContent = `${Math.round(mermaidZoomState.scale * 100)}%`;
+    $('#mermaid-zoom-out')?.toggleAttribute('disabled', mermaidZoomState.scale <= 0.25);
+    $('#mermaid-zoom-in')?.toggleAttribute('disabled', mermaidZoomState.scale >= 5);
+  }
+
+  function zoomMermaid(factor, point) {
+    const viewer = $('#mermaid-viewer');
+    const svg = viewer?.querySelector('svg');
+    if (!svg) return;
+    const oldScale = mermaidZoomState.scale;
+    const newScale = Math.min(5, Math.max(0.25, oldScale * factor));
+    if (newScale === oldScale) return;
+    const ratio = newScale / oldScale;
+    const rect = svg.getBoundingClientRect();
+    const center = {
+      x: rect.x + rect.width / 2 - mermaidZoomState.x,
+      y: rect.y + rect.height / 2 - mermaidZoomState.y,
+    };
+    if (point) {
+      const dx = point.x - center.x;
+      const dy = point.y - center.y;
+      mermaidZoomState.x = dx * (1 - ratio) + mermaidZoomState.x * ratio;
+      mermaidZoomState.y = dy * (1 - ratio) + mermaidZoomState.y * ratio;
+    } else {
+      mermaidZoomState.x *= ratio;
+      mermaidZoomState.y *= ratio;
+    }
+    mermaidZoomState.scale = newScale;
+    applyMermaidZoom();
+  }
+
+  function resetMermaidZoom() {
+    mermaidZoomState.scale = 1;
+    mermaidZoomState.x = 0;
+    mermaidZoomState.y = 0;
+    applyMermaidZoom();
+  }
+
   function openMermaidModal(svg, trigger) {
     const modal = $('#mermaid-modal');
     const viewer = $('#mermaid-viewer');
     if (!modal || !viewer || !svg) return;
     mermaidModalReturnFocus = trigger || document.activeElement;
+    resetMermaidZoom();
     viewer.replaceChildren(cloneMermaidSvg(svg));
+    applyMermaidZoom();
     modal.classList.remove('hidden');
     $('#close-mermaid')?.focus();
   }
@@ -2927,9 +2979,14 @@ if ($('#composer-form')) {
     document.body.dataset.accent = $('#pref-accent').value || 'green';
   });
   const mermaidModal = $('#mermaid-modal');
+  const mermaidViewer = $('#mermaid-viewer');
   function closeMermaidModal() {
     mermaidModal?.classList.add('hidden');
-    $('#mermaid-viewer')?.replaceChildren();
+    mermaidViewer?.replaceChildren();
+    mermaidPointers.clear();
+    mermaidPan = null;
+    mermaidPinch = null;
+    mermaidViewer?.classList.remove('dragging');
     const focus = mermaidModalReturnFocus;
     mermaidModalReturnFocus = null;
     focus?.focus?.();
@@ -2938,8 +2995,123 @@ if ($('#composer-form')) {
   mermaidModal?.addEventListener('click', (event) => {
     if (event.target === mermaidModal) closeMermaidModal();
   });
+  $('#mermaid-zoom-in')?.addEventListener('click', () => zoomMermaid(1.15));
+  $('#mermaid-zoom-out')?.addEventListener('click', () => zoomMermaid(1 / 1.15));
+  $('#mermaid-zoom-reset')?.addEventListener('click', resetMermaidZoom);
+  mermaidViewer?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+    zoomMermaid(factor, { x: event.clientX, y: event.clientY });
+  }, { passive: false });
+
+  function mermaidPointerPoint(event) {
+    return { x: event.clientX, y: event.clientY };
+  }
+  function mermaidPointerDistance() {
+    const points = [...mermaidPointers.values()];
+    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+  }
+  function mermaidPointerMidpoint() {
+    const points = [...mermaidPointers.values()];
+    return {
+      x: (points[0].x + points[1].x) / 2,
+      y: (points[0].y + points[1].y) / 2,
+    };
+  }
+  function startMermaidPinch() {
+    const svg = mermaidViewer?.querySelector('svg');
+    if (!svg || mermaidPointers.size < 2) return;
+    const rect = svg.getBoundingClientRect();
+    const midpoint = mermaidPointerMidpoint();
+    const center = {
+      x: rect.x + rect.width / 2 - mermaidZoomState.x,
+      y: rect.y + rect.height / 2 - mermaidZoomState.y,
+    };
+    mermaidPinch = {
+      distance: mermaidPointerDistance(),
+      scale: mermaidZoomState.scale,
+      center,
+      point: {
+        x: center.x + (midpoint.x - center.x - mermaidZoomState.x) / mermaidZoomState.scale,
+        y: center.y + (midpoint.y - center.y - mermaidZoomState.y) / mermaidZoomState.scale,
+      },
+    };
+  }
+  function startMermaidPan(event) {
+    mermaidPan = {
+      x: mermaidZoomState.x,
+      y: mermaidZoomState.y,
+      pointer: mermaidPointerPoint(event),
+    };
+  }
+  mermaidViewer?.addEventListener('pointerdown', (event) => {
+    if (event.target.closest?.('button, a')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    mermaidPointers.set(event.pointerId, mermaidPointerPoint(event));
+    try { mermaidViewer.setPointerCapture(event.pointerId); } catch { /* synthetic or inactive pointer */ }
+    if (mermaidPointers.size === 1) startMermaidPan(event);
+    else if (mermaidPointers.size === 2) {
+      mermaidPan = null;
+      startMermaidPinch();
+    }
+    mermaidViewer.classList.add('dragging');
+  });
+  mermaidViewer?.addEventListener('pointermove', (event) => {
+    if (!mermaidPointers.has(event.pointerId)) return;
+    mermaidPointers.set(event.pointerId, mermaidPointerPoint(event));
+    if (mermaidPointers.size >= 2 && mermaidPinch) {
+      const distance = mermaidPointerDistance();
+      const midpoint = mermaidPointerMidpoint();
+      const scale = Math.min(5, Math.max(0.25, mermaidPinch.scale * distance / mermaidPinch.distance));
+      mermaidZoomState.scale = scale;
+      mermaidZoomState.x = midpoint.x - mermaidPinch.center.x - (mermaidPinch.point.x - mermaidPinch.center.x) * scale;
+      mermaidZoomState.y = midpoint.y - mermaidPinch.center.y - (mermaidPinch.point.y - mermaidPinch.center.y) * scale;
+      applyMermaidZoom();
+    } else if (mermaidPan) {
+      const point = mermaidPointerPoint(event);
+      mermaidZoomState.x = mermaidPan.x + point.x - mermaidPan.pointer.x;
+      mermaidZoomState.y = mermaidPan.y + point.y - mermaidPan.pointer.y;
+      applyMermaidZoom();
+    }
+  });
+  function endMermaidPointer(event) {
+    mermaidPointers.delete(event.pointerId);
+    if (mermaidPointers.size < 2) mermaidPinch = null;
+    if (mermaidPointers.size === 1) {
+      const remaining = [...mermaidPointers.values()][0];
+      startMermaidPan({
+        clientX: remaining.x,
+        clientY: remaining.y,
+        pointerId: [...mermaidPointers.keys()][0],
+      });
+    }
+    if (!mermaidPointers.size) {
+      mermaidPan = null;
+      mermaidViewer?.classList.remove('dragging');
+    }
+  }
+  mermaidViewer?.addEventListener('pointerup', endMermaidPointer);
+  mermaidViewer?.addEventListener('pointercancel', endMermaidPointer);
 
   document.addEventListener('keydown', (event) => {
+    if (mermaidModal && !mermaidModal.classList.contains('hidden')) {
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        zoomMermaid(1.15);
+        return;
+      }
+      if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        zoomMermaid(1 / 1.15);
+        return;
+      }
+      if (event.key === '0') {
+        event.preventDefault();
+        resetMermaidZoom();
+        return;
+      }
+    }
     if (event.key !== 'Escape') return;
     if (mermaidModal && !mermaidModal.classList.contains('hidden')) closeMermaidModal();
     if (prefsModal && !prefsModal.classList.contains('hidden')) closePrefsModal();

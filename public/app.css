@@ -509,16 +509,30 @@ select {
 }
 .mermaid-modal.hidden { display: none !important; }
 .mermaid-dialog {
-  position: relative; display: grid; grid-template-rows: minmax(0, 1fr);
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr);
   width: min(1200px, 96vw); height: min(88dvh, 900px);
   overflow: hidden; border: 1px solid var(--border); border-radius: 18px;
   background: var(--panel); box-shadow: var(--shadow);
 }
 .mermaid-close { position: absolute; top: 10px; right: 10px; z-index: 3; }
+.mermaid-toolbar {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 52px 8px 12px; border-bottom: 1px solid var(--border-soft);
+}
+.mermaid-toolbar button {
+  min-width: 34px; min-height: 32px; color: var(--text-2);
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.mermaid-toolbar button:hover { color: var(--text); border-color: var(--border-strong); background: var(--panel-3); }
+.mermaid-toolbar button:disabled { cursor: not-allowed; opacity: .4; }
+#mermaid-zoom-level { min-width: 44px; color: var(--muted); font-size: 11px; text-align: center; }
 .mermaid-viewer {
   display: grid; place-items: center; min-height: 0;
-  overflow: auto; padding: 24px 18px 18px;
+  overflow: auto; padding: 18px; touch-action: none; cursor: grab;
 }
+.mermaid-viewer.dragging { cursor: grabbing; }
+.mermaid-viewer.dragging > svg { user-select: none; }
 .mermaid-viewer > svg {
   width: 100% !important; max-width: none !important;
   height: auto !important; max-height: 100%;

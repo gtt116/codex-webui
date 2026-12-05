@@ -164,6 +164,80 @@ def main():
         assert enlarged['width'] > inline['width'], {inline: inline, enlarged: enlarged}
         assert enlarged['styleUsesCloneId'], enlarged
         assert enlarged['viewerChildren'] == 1, enlarged
+        zoom = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        browser.ev("document.getElementById('mermaid-zoom-in').click()")
+        zoomed_in = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        assert zoomed_in['width'] > zoom['width'], {zoom: zoom, zoomed_in: zoomed_in}
+        assert zoomed_in['level'] == '115%', zoomed_in
+        browser.ev("document.getElementById('mermaid-zoom-out').click()")
+        zoomed_out = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        assert zoomed_out['width'] < zoomed_in['width'], {zoomed_in: zoomed_in, zoomed_out: zoomed_out}
+        assert zoomed_out['level'] == '100%', zoomed_out
+
+        browser.ev(r"""(() => {
+            const viewer = document.getElementById('mermaid-viewer');
+            const box = viewer.getBoundingClientRect();
+            const event = new WheelEvent('wheel', {
+                deltaY: -100,
+                clientX: box.x + box.width / 2,
+                clientY: box.y + box.height / 2,
+                bubbles: true,
+                cancelable: true,
+            });
+            viewer.dispatchEvent(event);
+        })()""")
+        wheeled = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        assert wheeled['width'] > zoomed_out['width'], {zoomed_out: zoomed_out, wheeled: wheeled}
+        assert wheeled['level'] == '110%', wheeled
+
+        browser.ev(r"""(() => {
+            const viewer = document.getElementById('mermaid-viewer');
+            const options = {bubbles: true, cancelable: true, pointerType: 'touch'};
+            viewer.dispatchEvent(new PointerEvent('pointerdown', {...options, pointerId: 11, clientX: 100, clientY: 300, isPrimary: true}));
+            viewer.dispatchEvent(new PointerEvent('pointerdown', {...options, pointerId: 12, clientX: 180, clientY: 300, isPrimary: false}));
+            viewer.dispatchEvent(new PointerEvent('pointermove', {...options, pointerId: 12, clientX: 280, clientY: 300}));
+            viewer.dispatchEvent(new PointerEvent('pointerup', {...options, pointerId: 11}));
+            viewer.dispatchEvent(new PointerEvent('pointerup', {...options, pointerId: 12}));
+        })()""")
+        pinched = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+            dragging: document.getElementById('mermaid-viewer').classList.contains('dragging'),
+        }))()""")
+        assert pinched['level'] != '110%', pinched
+        assert pinched['width'] > wheeled['width'], {wheeled: wheeled, pinched: pinched}
+        assert not pinched['dragging'], pinched
+
+        browser.ev("document.getElementById('mermaid-zoom-reset').click()")
+        reset = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        assert reset['level'] == '100%', reset
+        assert abs(reset['width'] - zoom['width']) < 1, {zoom: zoom, reset: reset}
+
+        browser.ev("document.dispatchEvent(new KeyboardEvent('keydown', {key: '+'}))")
+        keyboard_zoom = browser.ev(r"""(() => ({
+            width: document.querySelector('#mermaid-viewer > svg').getBoundingClientRect().width,
+            level: document.getElementById('mermaid-zoom-level').textContent,
+        }))()""")
+        assert keyboard_zoom['level'] == '115%', keyboard_zoom
+        assert keyboard_zoom['width'] > reset['width'], {reset: reset, keyboard_zoom: keyboard_zoom}
+        browser.ev("document.dispatchEvent(new KeyboardEvent('keydown', {key: '0'}))")
+        assert browser.ev("document.getElementById('mermaid-zoom-level').textContent") == '100%'
+
         browser.ev("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))")
         deadline = time.time() + 3
         while time.time() < deadline and not browser.ev("document.getElementById('mermaid-modal').classList.contains('hidden')"):
@@ -174,7 +248,7 @@ def main():
         }))()""")
         assert closed['hidden'], closed
         assert closed['viewerChildren'] == 0, closed
-        print('3. Mermaid diagram opens enlarged and closes with Escape: PASS')
+        print('3. Mermaid diagram zooms with buttons, wheel, pinch, and keyboard, then closes: PASS')
         print('ALL PASS')
         return 0
     finally:
