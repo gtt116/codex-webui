@@ -98,6 +98,9 @@ if ($('#composer-form')) {
     amtStatus: null,
     reconnectEvents: [],
     threadQueue: [],
+    projects: [],
+    workspaces: [],
+    workspaceChoice: null,
     commandIndex: 0,
   };
 
@@ -305,6 +308,7 @@ if ($('#composer-form')) {
   function savePrefs(partial = {}) {
     state.prefs = { ...loadPrefs(), ...partial };
     localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+    if (partial.defaultEffort && $('#effort')) $('#effort').value = partial.defaultEffort;
     applyPrefsToUi();
     return state.prefs;
   }
@@ -902,6 +906,68 @@ if ($('#composer-form')) {
   }
 
   let threadRenderSignature = '';
+  function threadGroupOf(thread) {
+    if (thread.projectId) {
+      const project = state.projects.find((entry) => entry.id === thread.projectId);
+      return {
+        key: `p:${thread.projectId}`,
+        label: project?.name || 'Project',
+        title: (project?.roots || []).map((root) => root.path).join('\n') || 'Codex project',
+      };
+    }
+    const cwd = thread.cwd || '';
+    return {
+      key: `c:${cwd}`,
+      label: cwd ? (cwd.split('/').filter(Boolean).pop() || cwd) : 'No folder',
+      title: cwd || 'Threads without a working folder',
+    };
+  }
+
+  function appendThreadGroupLabel(list, label, title) {
+    const heading = document.createElement('h3');
+    heading.className = 'thread-group-label';
+    heading.textContent = label;
+    heading.title = title || label;
+    list.append(heading);
+  }
+
+  function appendThreadRow(list, thread) {
+    const button = document.createElement('button');
+    button.className = `thread-item${thread.id === state.threadId ? ' active' : ''}`;
+    button.dataset.threadId = thread.id;
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    const title = document.createElement('strong');
+    const titleText = document.createElement('span');
+    titleText.className = 'thread-title-text';
+    titleText.textContent = threadTitle(thread);
+    if (state.activeThreadIds.has(thread.id)) {
+      // Leading dot: a long title must never push it out of view.
+      const activity = document.createElement('i');
+      activity.className = 'thread-activity';
+      activity.title = 'Codex is working in this chat';
+      title.append(activity);
+    }
+    title.append(titleText);
+    const pinned = isThreadPinned(thread);
+    const pin = document.createElement('span');
+    pin.className = `pin-btn${pinned ? ' pinned' : ''}`;
+    pin.textContent = pinned ? '★' : '☆';
+    pin.title = pinned ? 'Unpin' : 'Pin';
+    pin.setAttribute('role', 'button');
+    pin.addEventListener('click', (e) => togglePin(thread, e));
+    row.append(title, pin);
+    const meta = document.createElement('span');
+    const status = state.activeThreadIds.has(thread.id) ? 'working' : 'idle';
+    meta.textContent = [
+      status,
+      formatDate(thread.updatedAt || thread.updated_at || thread.createdAt || thread.created_at),
+    ].filter(Boolean).join(' · ');
+    button.append(row, meta);
+    button.addEventListener('click', () => openThread(thread.id));
+    list.append(button);
+  }
+
   function renderThreads() {
     const list = $('#thread-list');
     const query = ($('#session-search')?.value || '').trim().toLowerCase();
@@ -929,8 +995,9 @@ if ($('#composer-form')) {
     // Skip no-op rebuilds and restore scrollTop when the list really changes.
     const signature = JSON.stringify([
       query, state.fleetFilter, state.threadId, state.pendingApproval?.id || null,
+      state.projects.map((project) => [project.id, project.name]),
       threads.map((t) => [
-        t.id, threadTitle(t), t.cwd || '',
+        t.id, threadTitle(t), t.cwd || '', t.projectId || null,
         t.updatedAt || t.updated_at || t.createdAt || t.created_at,
         isThreadPinned(t), state.activeThreadIds.has(t.id),
       ]),
@@ -939,55 +1006,26 @@ if ($('#composer-form')) {
     threadRenderSignature = signature;
     const scrollTop = list.scrollTop;
     list.replaceChildren();
-    if (threads.some(isThreadPinned)) {
-      const heading = document.createElement('h3');
-      heading.className = 'thread-group-label';
-      heading.textContent = 'Pinned';
-      list.append(heading);
+    const pinned = threads.filter(isThreadPinned);
+    const groups = new Map();
+    for (const thread of threads.filter((t) => !isThreadPinned(t))) {
+      const group = threadGroupOf(thread);
+      if (!groups.has(group.key)) groups.set(group.key, { ...group, threads: [] });
+      groups.get(group.key).threads.push(thread);
+    }
+    if (pinned.length) {
+      appendThreadGroupLabel(list, 'Pinned', 'Pinned threads');
+      for (const thread of pinned) appendThreadRow(list, thread);
+    }
+    for (const group of groups.values()) {
+      appendThreadGroupLabel(list, group.label, group.title);
+      for (const thread of group.threads) appendThreadRow(list, thread);
     }
     if (!threads.length) {
       const empty = document.createElement('p');
       empty.className = 'thread-item';
       empty.textContent = query || state.fleetFilter ? 'No matching threads' : 'No threads yet';
       list.append(empty);
-      return;
-    }
-    for (const thread of threads) {
-      const button = document.createElement('button');
-      button.className = `thread-item${thread.id === state.threadId ? ' active' : ''}`;
-      button.dataset.threadId = thread.id;
-      const row = document.createElement('div');
-      row.className = 'item-row';
-      const title = document.createElement('strong');
-      const titleText = document.createElement('span');
-      titleText.className = 'thread-title-text';
-      titleText.textContent = threadTitle(thread);
-      if (state.activeThreadIds.has(thread.id)) {
-        // Leading dot: a long title must never push it out of view.
-        const activity = document.createElement('i');
-        activity.className = 'thread-activity';
-        activity.title = 'Codex is working in this chat';
-        title.append(activity);
-      }
-      title.append(titleText);
-      const pinned = isThreadPinned(thread);
-      const pin = document.createElement('span');
-      pin.className = `pin-btn${pinned ? ' pinned' : ''}`;
-      pin.textContent = pinned ? '★' : '☆';
-      pin.title = pinned ? 'Unpin' : 'Pin';
-      pin.setAttribute('role', 'button');
-      pin.addEventListener('click', (e) => togglePin(thread, e));
-      row.append(title, pin);
-      const meta = document.createElement('span');
-      const status = state.activeThreadIds.has(thread.id) ? 'working' : 'idle';
-      meta.textContent = [
-        status,
-        formatDate(thread.updatedAt || thread.updated_at || thread.createdAt || thread.created_at),
-        thread.cwd ? String(thread.cwd).split('/').pop() : '',
-      ].filter(Boolean).join(' · ');
-      button.append(row, meta);
-      button.addEventListener('click', () => openThread(thread.id));
-      list.append(button);
     }
     list.scrollTop = scrollTop;
   }
@@ -1648,6 +1686,12 @@ if ($('#composer-form')) {
     $('#thread-title').textContent = threadTitle(thread);
     $('#thread-path').textContent = state.cwd || 'Local workspace';
     $('#active-workspace').textContent = state.cwd || '';
+    closeComposerWorkspacePopover();
+    updateComposerWorkspace();
+    if ($('#effort') && prefs.defaultEffort && !$('#effort').value) {
+      $('#effort').value = prefs.defaultEffort;
+    }
+    if ($('#pref-default-effort')) $('#pref-default-effort').value = prefs.defaultEffort || '';
     if ($('#pref-system-prompt')) $('#pref-system-prompt').value = workspaceSystemPrompt();
     renderHistory(thread);
     renderActivityHistory(thread);
@@ -1727,7 +1771,8 @@ if ($('#composer-form')) {
     $('#conversation').classList.add('hidden');
     $('#empty-state').classList.remove('hidden');
     $('#thread-title').textContent = 'New thread';
-    state.cwd = $('#workspace-select').value || state.cwd;
+    closeComposerWorkspacePopover();
+    updateComposerWorkspace();
     $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
     $('#active-workspace').textContent = state.cwd || '';
     renderThreads();
@@ -1741,7 +1786,11 @@ if ($('#composer-form')) {
     if (state.threadId) return state.threadId;
     const result = await request('/api/threads', {
       method: 'POST',
-      body: JSON.stringify({ cwd: state.cwd || $('#workspace-select').value, permissionMode: (state.prefs || loadPrefs()).permissionMode }),
+      body: JSON.stringify({
+        cwd: state.cwd,
+        projectId: state.workspaceChoice?.projectId || null,
+        permissionMode: (state.prefs || loadPrefs()).permissionMode,
+      }),
     });
     const thread = result.thread || result;
     state.threadId = thread.id;
@@ -1883,9 +1932,9 @@ if ($('#composer-form')) {
         body: JSON.stringify({
           text: cleaned,
           cwd: state.cwd,
-          effort,
           systemPrompt: workspaceSystemPrompt(),
           amtToolsEnabled: Boolean(prefs.amtToolsEnabled),
+          effort,
           permissionMode: prefs.permissionMode,
           attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })),
         }),
@@ -2111,23 +2160,145 @@ if ($('#composer-form')) {
     };
   }
 
+  async function loadProjects() {
+    try {
+      const result = await request('/api/projects');
+      state.projects = Array.isArray(result?.data) ? result.data : [];
+    } catch {
+      state.projects = [];
+    }
+  }
+
+  let workspaceResultIndex = -1;
+
+  function workspaceEntries() {
+    const entries = [];
+    for (const project of state.projects) {
+      const root = project.roots?.[0]?.path;
+      if (root) entries.push({ path: root, name: project.name, projectId: project.id, kind: 'project' });
+    }
+    for (const workspace of state.workspaces) {
+      entries.push({ path: workspace.path, name: workspace.name, kind: 'folder' });
+    }
+    return entries;
+  }
+
+  // 0 exact, 1 prefix, 2 substring, 3 subsequence (fuzzy), -1 no match
+  function fuzzyScore(query, text) {
+    const q = query.toLowerCase();
+    const t = text.toLowerCase();
+    if (!q) return 0;
+    if (t === q) return 0;
+    if (t.startsWith(q)) return 1;
+    if (t.includes(q)) return 2;
+    // Spaces act as flexible gaps: folder names never contain them.
+    const compact = q.replace(/\s+/g, '');
+    if (compact && compact !== q) {
+      if (t.startsWith(compact)) return 1;
+      if (t.includes(compact)) return 2;
+    }
+    const target = compact || q;
+    let matched = 0;
+    for (const ch of t) {
+      if (ch === target[matched]) matched += 1;
+      if (matched === target.length) break;
+    }
+    return matched === target.length ? 3 : -1;
+  }
+
+  function setWorkspaceChoice(entry) {
+    state.workspaceChoice = entry || null;
+    state.cwd = entry?.path || '';
+    const input = $('#workspace-search');
+    if (input && document.activeElement !== input) input.value = entry?.name || '';
+    $('#active-workspace').textContent = state.cwd;
+    $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
+    updateComposerWorkspace();
+  }
+
+  function updateComposerWorkspace() {
+    const button = $('#composer-workspace');
+    if (!button) return;
+    // Only a not-yet-created thread can still choose its project/folder.
+    button.classList.toggle('hidden', Boolean(state.threadId));
+    const label = button.querySelector('.composer-workspace-name');
+    if (label) label.textContent = state.workspaceChoice?.name || 'Choose folder';
+  }
+
+  function closeComposerWorkspacePopover() {
+    $('#composer-workspace-popover')?.classList.add('hidden');
+    const input = $('#composer-workspace-search');
+    if (input) input.value = '';
+  }
+
+  function hideWorkspaceResults(wrap) {
+    (wrap || $('#workspace-results'))?.classList.add('hidden');
+    workspaceResultIndex = -1;
+  }
+
+  function renderWorkspaceResultsInto(wrap, query, close) {
+    if (!wrap) return;
+    const q = (query ?? '').trim();
+    const entries = workspaceEntries()
+      .map((entry) => ({ ...entry, rank: fuzzyScore(q, entry.name) }))
+      .filter((entry) => entry.rank >= 0)
+      .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+      .slice(0, 60);
+    wrap.replaceChildren();
+    workspaceResultIndex = -1;
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.textContent = q ? 'No matching folders' : 'No folders yet';
+      wrap.append(empty);
+    }
+    entries.forEach((entry, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'workspace-result';
+      button.dataset.index = index;
+      const selected = state.workspaceChoice?.path === entry.path
+        && (state.workspaceChoice?.projectId || null) === (entry.projectId || null);
+      if (selected) button.classList.add('selected');
+      const label = document.createElement('span');
+      label.textContent = entry.name;
+      const kind = document.createElement('small');
+      kind.textContent = entry.kind === 'project' ? 'project' : (entry.path.split('/').filter(Boolean).slice(-2, -1).pop() || 'folder');
+      kind.title = entry.path;
+      button.append(label, kind);
+      button.addEventListener('click', () => {
+        setWorkspaceChoice(entry);
+        (close || (() => hideWorkspaceResults(wrap)))();
+      });
+      wrap.append(button);
+    });
+    wrap.classList.remove('hidden');
+  }
+
+  function renderWorkspaceResults(query) {
+    renderWorkspaceResultsInto($('#workspace-results'), query, () => {
+      hideWorkspaceResults();
+      $('#workspace-search')?.blur();
+    });
+  }
+
+  function highlightWorkspaceResult(index) {
+    const wrap = $('#workspace-results');
+    if (!wrap) return;
+    const rows = [...wrap.querySelectorAll('.workspace-result')];
+    rows.forEach((row) => row.classList.toggle('active', Number(row.dataset.index) === index));
+    rows.find((row) => Number(row.dataset.index) === index)?.scrollIntoView({ block: 'nearest' });
+  }
+
   async function initialize() {
     try {
       loadPrefs();
       applyPrefsToUi();
         const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
-      const select = $('#workspace-select');
-      for (const workspace of workspaces.workspaces) {
-        const option = document.createElement('option');
-        option.value = workspace.path;
-        option.textContent = workspace.name;
-        select.append(option);
-      }
-      const preferred = workspaces.workspaces.find((workspace) => workspace.name === 'media-tool') || workspaces.workspaces[0];
-      select.value = preferred.path;
-      state.cwd = preferred.path;
-      $('#active-workspace').textContent = state.cwd;
-      $('#thread-path').textContent = state.cwd;
+      state.workspaces = workspaces.workspaces || [];
+      await loadProjects();
+      const preferred = state.workspaces.find((workspace) => workspace.name === 'media-tool') || state.workspaces[0];
+      if (preferred) setWorkspaceChoice({ path: preferred.path, name: preferred.name });
+      else setWorkspaceChoice(workspaceEntries()[0] || null);
       connectEvents();
       request('/api/status').then(() => setConnected(true)).catch(() => {});
       await loadThreads();
@@ -2260,10 +2431,106 @@ if ($('#composer-form')) {
     setActivityOpen(!$('.workspace').classList.contains('activity-open'));
   });
   $('#close-activity').addEventListener('click', () => setActivityOpen(false));
-  $('#workspace-select').addEventListener('change', (event) => {
-    state.cwd = event.target.value;
-    $('#thread-path').textContent = state.cwd;
-    $('#active-workspace').textContent = state.cwd;
+  $('#effort')?.addEventListener('change', () => {
+    const value = $('#effort').value || '';
+    if (value) savePrefs({ defaultEffort: value });
+  });
+  const composerWorkspaceButton = $('#composer-workspace');
+  composerWorkspaceButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    const popover = $('#composer-workspace-popover');
+    if (!popover) return;
+    if (!popover.classList.contains('hidden')) {
+      closeComposerWorkspacePopover();
+      return;
+    }
+    popover.classList.remove('hidden');
+    const input = $('#composer-workspace-search');
+    input.value = '';
+    renderWorkspaceResultsInto($('#composer-workspace-results'), '', closeComposerWorkspacePopover);
+    input.focus();
+  });
+  const composerWorkspaceInput = $('#composer-workspace-search');
+  if (composerWorkspaceInput) {
+    composerWorkspaceInput.addEventListener('focus', () => renderWorkspaceResultsInto($('#composer-workspace-results'), composerWorkspaceInput.value, closeComposerWorkspacePopover));
+    composerWorkspaceInput.addEventListener('input', () => renderWorkspaceResultsInto($('#composer-workspace-results'), composerWorkspaceInput.value, closeComposerWorkspacePopover));
+    composerWorkspaceInput.addEventListener('keydown', (event) => {
+      const rows = [...document.querySelectorAll('#composer-workspace-results .workspace-result')];
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeComposerWorkspacePopover();
+        composerWorkspaceInput.blur();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        const index = workspaceResultIndex >= 0 ? workspaceResultIndex : 0;
+        rows.find((row) => Number(row.dataset.index) === index)?.click();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!rows.length) return;
+        if (event.key === 'ArrowDown') workspaceResultIndex = Math.min(workspaceResultIndex + 1, rows.length - 1);
+        else workspaceResultIndex = Math.max(workspaceResultIndex - 1, 0);
+        highlightWorkspaceResult(workspaceResultIndex);
+      }
+    });
+    composerWorkspaceInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        closeComposerWorkspacePopover();
+        composerWorkspaceInput.value = '';
+      }, 150);
+    });
+  }
+
+  const workspaceInput = $('#workspace-search');
+  if (workspaceInput) {
+    workspaceInput.addEventListener('focus', () => renderWorkspaceResults(workspaceInput.value));
+    workspaceInput.addEventListener('input', () => renderWorkspaceResults(workspaceInput.value));
+    workspaceInput.addEventListener('keydown', (event) => {
+      const rows = [...document.querySelectorAll('#workspace-results .workspace-result')];
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideWorkspaceResults();
+        workspaceInput.value = state.workspaceChoice?.name || '';
+        workspaceInput.blur();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        const index = workspaceResultIndex >= 0 ? workspaceResultIndex : 0;
+        rows.find((row) => Number(row.dataset.index) === index)?.click();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!rows.length) return;
+        if (event.key === 'ArrowDown') workspaceResultIndex = Math.min(workspaceResultIndex + 1, rows.length - 1);
+        else workspaceResultIndex = Math.max(workspaceResultIndex - 1, 0);
+        highlightWorkspaceResult(workspaceResultIndex);
+      }
+    });
+    // Delay the close so a tap on a result registers before the list unmounts.
+    workspaceInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        hideWorkspaceResults();
+        workspaceInput.value = state.workspaceChoice?.name || '';
+      }, 150);
+    });
+  }
+  $('#save-project')?.addEventListener('click', async () => {
+    const root = state.cwd;
+    if (!root) return;
+    if (state.workspaceChoice?.projectId) return toast('This folder is already a project');
+    const fallback = root.split('/').filter(Boolean).pop() || 'Project';
+    const name = window.prompt('Project name', fallback);
+    if (name == null || !name.trim()) return;
+    try {
+      const result = await request('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify({ name: name.trim(), root }),
+      });
+      await loadProjects();
+      const project = result.project;
+      if (project) setWorkspaceChoice({ path: project.roots?.[0]?.path || root, name: project.name, projectId: project.id });
+      renderThreads();
+      toast(`Project created: ${name.trim()}`);
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
   $('#new-thread').addEventListener('click', newThread);
   $('#refresh-threads').addEventListener('click', loadThreads);
@@ -2342,7 +2609,7 @@ if ($('#composer-form')) {
     }
   }
   async function loadGallery() {
-    const result = await request(`/api/gallery?cwd=${encodeURIComponent(state.cwd || $('#workspace-select')?.value || '')}`);
+    const result = await request(`/api/gallery?cwd=${encodeURIComponent(state.cwd || '')}`);
     galleryItems = result.files || []; renderGallery();
   }
   function openGallery() {
@@ -2379,7 +2646,6 @@ if ($('#composer-form')) {
 
   function savePrefsFromForm() {
     const partial = {
-      defaultEffort: $('#pref-default-effort')?.value || '',
       autoScroll: Boolean($('#pref-auto-scroll')?.checked),
       autoActivity: Boolean($('#pref-auto-activity')?.checked),
       density: $('#pref-density')?.value || 'comfortable',
@@ -2388,10 +2654,10 @@ if ($('#composer-form')) {
       amtToolsEnabled: Boolean($('#pref-amt-tools-enabled')?.checked),
       notifyOnComplete: Boolean($('#pref-notify-complete')?.checked),
       permissionMode: $('#pref-permission-mode')?.value ?? '',
+      defaultEffort: $('#pref-default-effort')?.value || '',
     };
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
-    if (partial.defaultEffort && $('#effort')) $('#effort').value = partial.defaultEffort;
     if (partial.notifyOnComplete && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
@@ -2512,10 +2778,6 @@ if ($('#composer-form')) {
   });
   $('#pref-accent')?.addEventListener('change', () => {
     document.body.dataset.accent = $('#pref-accent').value || 'green';
-  });
-  $('#effort')?.addEventListener('change', () => {
-    const value = $('#effort').value || '';
-    if (value) savePrefs({ defaultEffort: value });
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;

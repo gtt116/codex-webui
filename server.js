@@ -610,6 +610,22 @@ async function api(req, res, pathname) {
   }
   if (pathname === '/api/session' && req.method === 'GET') return json(res, 200, { authenticated: true, workspaceRoot: WORKSPACE_ROOT });
   if (pathname === '/api/workspaces' && req.method === 'GET') return json(res, 200, { workspaces: listWorkspaces() });
+  if (pathname === '/api/projects' && req.method === 'GET') {
+    const result = await bridge.request('project/list', {});
+    return json(res, 200, result);
+  }
+  if (pathname === '/api/projects' && req.method === 'POST') {
+    const body = await readJson(req, 16 * 1024);
+    const name = String(body.name || '').trim();
+    if (!name || name.length > 120) return json(res, 400, { error: 'Project name must be 1–120 characters' });
+    const root = allowedWorkspace(body.root);
+    const result = await bridge.request('project/create', {
+      name,
+      roots: [{ path: root }],
+      idempotencyKey: crypto.randomUUID(),
+    });
+    return json(res, 201, result);
+  }
   if (pathname === '/api/status' && req.method === 'GET') {
     await bridge.ready;
     return json(res, 200, { ok: true, codex: 'connected', host: HOST, workspaceRoot: WORKSPACE_ROOT, executionMode: EXECUTION_MODE });
@@ -655,6 +671,7 @@ async function api(req, res, pathname) {
     const permissions = permissionPreset(body.permissionMode, cwd);
     const result = await bridge.request('thread/start', {
       cwd,
+      ...(body.projectId ? { projectId: String(body.projectId).slice(0, 200) } : {}),
       model: body.model || null,
       ...(permissions ? {
         approvalPolicy: permissions.approvalPolicy,
@@ -664,6 +681,7 @@ async function api(req, res, pathname) {
           : permissions.sandboxPolicy.type === 'workspaceWrite' ? 'workspace-write' : 'read-only',
       } : {}),
       personality: body.personality || null,
+      effort: body.effort || null,
     });
     return json(res, 201, result);
   }
@@ -706,7 +724,6 @@ async function api(req, res, pathname) {
         approvalsReviewer: 'user',
         sandboxPolicy: permissions.sandboxPolicy,
       } : {}),
-      effort: body.effort || null,
     });
     bridge.activeThreads.set(threadId, {
       threadId,

@@ -243,6 +243,24 @@ test('sending while running queues silently via the Codex server queue', () => {
   assert.doesNotMatch(app, /setTimeout\(\(\) => sendMessage\(next/);
 });
 
+test('threads group by Codex project and new threads can join one', () => {
+  assert.match(server, /project\/list/);
+  assert.match(server, /project\/create/);
+  assert.match(server, /projectId: String\(body\.projectId\)/);
+  assert.match(app, /function loadProjects/);
+  assert.match(app, /function threadGroupOf/);
+  assert.match(app, /function renderWorkspaceResults/);
+  assert.match(app, /function setWorkspaceChoice/);
+  assert.match(app, /function fuzzyScore/);
+  assert.match(html, /id="workspace-search"/);
+  assert.match(html, /id="composer-workspace"/);
+  assert.match(html, /id="composer-workspace-popover"/);
+  assert.match(app, /function updateComposerWorkspace/);
+  assert.match(html, /id="save-project"/);
+  // The fallback grouping key uses cwd when a thread has no project.
+  assert.match(app, /`c:\$\{cwd\}`/);
+});
+
 test('slash command menu covers the CLI catalog and supports keyboard selection', () => {
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   assert.match(html, /id="command-menu"/);

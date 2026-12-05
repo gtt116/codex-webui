@@ -73,10 +73,16 @@
             <span class="empty-badge">Your machine</span>
             <span class="empty-badge">Optional tip</span>
           </div>
-          <label class="workspace-picker">
-            <span>Working folder</span>
-            <select id="workspace-select"></select>
-          </label>
+          <div class="workspace-picker">
+            <div class="workspace-combobox">
+              <label>
+                <span>Working folder</span>
+                <input type="text" id="workspace-search" placeholder="Search folders…" autocomplete="off" spellcheck="false" aria-label="Search working folder">
+              </label>
+              <div class="workspace-results hidden" id="workspace-results" role="listbox" aria-label="Matching folders"></div>
+            </div>
+            <button type="button" class="text-button" id="save-project" title="Save the selected folder as a Codex project">＋ Project</button>
+          </div>
           <div class="suggestions">
             <button data-prompt="Explore this repository and explain the overall architecture.">Explore this repository</button>
             <button data-prompt="Review the current git status and summarize recent work. Do not modify anything.">Summarize recent work</button>
@@ -142,7 +148,14 @@
                 <option value="high">High reasoning</option>
                 <option value="xhigh">Extra high reasoning</option>
               </select>
+              <button type="button" id="composer-workspace" class="composer-workspace hidden" aria-haspopup="listbox" title="Choose project or folder for the new thread">
+                <span class="composer-workspace-name"></span><small>▾</small>
+              </button>
               <span id="active-workspace"></span>
+              <div class="composer-workspace-popover hidden" id="composer-workspace-popover">
+                <input type="text" id="composer-workspace-search" placeholder="Search projects and folders…" autocomplete="off" spellcheck="false" aria-label="Search project or folder">
+                <div class="workspace-results" id="composer-workspace-results" role="listbox"></div>
+              </div>
             </div>
             <button class="send-button" type="submit" aria-label="Send">↑</button>
           </div>
@@ -178,15 +191,6 @@
       <section class="prefs-section">
         <h3>Chat</h3>
         <label class="prefs-field">
-          <span>Agent permissions</span>
-          <select id="pref-permission-mode">
-            <option value="">Default — follow Codex config (approval_policy / sandbox_mode)</option>
-            <option value="restrictive">Restrictive — read-only; ask before changes</option>
-            <option value="moderate">Moderate — workspace changes; ask to escape</option>
-            <option value="yolo">YOLO — full machine access; auto-approve</option>
-          </select>
-        </label>
-        <label class="prefs-field">
           <span>Default reasoning effort</span>
           <select id="pref-default-effort" aria-label="Default effort">
             <option value="">Default</option>
@@ -194,6 +198,15 @@
             <option value="medium">Medium</option>
             <option value="high">High</option>
             <option value="xhigh">Extra high</option>
+          </select>
+        </label>
+        <label class="prefs-field">
+          <span>Agent permissions</span>
+          <select id="pref-permission-mode">
+            <option value="">Default — follow Codex config (approval_policy / sandbox_mode)</option>
+            <option value="restrictive">Restrictive — read-only; ask before changes</option>
+            <option value="moderate">Moderate — workspace changes; ask to escape</option>
+            <option value="yolo">YOLO — full machine access; auto-approve</option>
           </select>
         </label>
         <label class="prefs-field">
