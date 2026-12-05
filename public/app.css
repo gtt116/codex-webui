@@ -536,10 +536,12 @@ select {
 .running-banner {
   position: absolute; z-index: 4; right: 50%; bottom: 16px; transform: translateX(50%);
   display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  max-width: min(480px, 92%);
   color: var(--text-2); background: var(--raise); border: 1px solid var(--border-strong);
   border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 11px;
   pointer-events: none; white-space: nowrap;
 }
+.running-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .running-banner .activity-pulse {
   background: var(--green); box-shadow: 0 0 10px var(--accent-glow);
   animation: pulse 1.5s ease-in-out infinite;

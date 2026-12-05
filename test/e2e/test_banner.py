@@ -40,7 +40,7 @@ def main():
             time.sleep(0.25)
         time.sleep(0.8)
         st = banner()
-        assert not st['hidden'] and st['isRunning'] and st['text'] == 'Codex is working…', st
+        assert not st['hidden'] and st['isRunning'] and st['text'], st
         assert st['anim'] == 'pulse' and st['pointer'] == 'none', st
         conv = browser.ev("""(() => {
             const c = document.getElementById('conversation').getBoundingClientRect();
@@ -106,6 +106,20 @@ def main():
         st = banner()
         assert st['hidden'] and not st['isRunning'], st
         print('4. turn stopped -> banner hidden: PASS')
+
+        browser.new_thread()
+        browser.send_msg('Run this exact shell command: echo webui-banner-e2e. Reply with its output.')
+        start = time.time()
+        while time.time() - start < 40:
+            text = banner()['text']
+            if 'webui-banner-e2e' in text:
+                break
+            time.sleep(0.3)
+        assert 'webui-banner-e2e' in banner()['text'], banner()
+        print('5. banner mirrors the running command (echo webui-banner-e2e): PASS')
+        browser.wait_stopped(timeout=60)
+        assert banner()['hidden']
+        print('6. turn completes naturally -> banner hidden: PASS')
         print('ALL PASS')
         return 0
     finally:

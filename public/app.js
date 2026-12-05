@@ -597,6 +597,13 @@ if ($('#composer-form')) {
     return entry;
   }
 
+  function runningStatusLine(title, detail) {
+    const heading = String(title || '').replace(/\s+/g, ' ').trim();
+    const line = String(detail || '').replace(/\s+/g, ' ').trim();
+    if (!line) return heading || 'Codex is working…';
+    return line.length > 120 ? `${heading} · …${line.slice(-118)}` : `${heading} · ${line}`;
+  }
+
   function updateActivity(id, { title, detail, append, kind = '', status = 'running' }) {
     const entry = ensureActivityEntry(id, title || 'Working', kind);
     if (title) entry.heading.textContent = title;
@@ -605,6 +612,8 @@ if ($('#composer-form')) {
     entry.node.classList.remove('running', 'done', 'error');
     entry.node.classList.add(status);
     $('#activity-feed').scrollTop = $('#activity-feed').scrollHeight;
+    // The banner mirrors the most recent activity: that is what Codex is doing.
+    $('#running-status').textContent = runningStatusLine(entry.heading.textContent, entry.detail.textContent);
   }
 
   function normalizePlanStatus(status) {
@@ -757,6 +766,7 @@ if ($('#composer-form')) {
   function setRunUi(running) {
     $('#interrupt').classList.toggle('hidden', !running);
     $('#running-banner').classList.toggle('hidden', !running);
+    if (running) $('#running-status').textContent = 'Codex is working…';
     $('.workspace').classList.toggle('is-running', running);
   }
 
