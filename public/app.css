@@ -277,7 +277,8 @@ button.fleet-chip:hover { border-color: var(--border-strong); background: var(--
 .thread-item strong, .thread-item span {
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.thread-item strong { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 550; }
+.thread-item strong { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 550; }
+.thread-item strong .thread-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-item span { margin-top: 4px; color: var(--text-4); font-size: 11px; }
 .thread-activity {
   flex: 0 0 auto; width: 7px; height: 7px; border: 2px solid var(--green);

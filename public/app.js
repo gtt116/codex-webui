@@ -857,13 +857,17 @@ if ($('#composer-form')) {
       const row = document.createElement('div');
       row.className = 'item-row';
       const title = document.createElement('strong');
-      title.textContent = threadTitle(thread);
+      const titleText = document.createElement('span');
+      titleText.className = 'thread-title-text';
+      titleText.textContent = threadTitle(thread);
       if (state.activeThreadIds.has(thread.id)) {
+        // Leading dot: a long title must never push it out of view.
         const activity = document.createElement('i');
         activity.className = 'thread-activity';
         activity.title = 'Codex is working in this chat';
         title.append(activity);
       }
+      title.append(titleText);
       const pin = document.createElement('span');
       pin.className = `pin-btn${pinned.has(thread.id) ? ' pinned' : ''}`;
       pin.textContent = pinned.has(thread.id) ? '★' : '☆';

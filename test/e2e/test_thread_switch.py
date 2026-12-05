@@ -97,6 +97,29 @@ def main():
         assert topbar(browser) == first
         assert conversation_ready(browser)
         print('4. background reconcile stable: PASS')
+
+        # 5) a long-title running thread keeps its spinner inside the row
+        spinners = browser.ev("""(() => {
+            const rows = [];
+            for (const item of document.querySelectorAll('#thread-list button.thread-item')) {
+                const dot = item.querySelector('.thread-activity');
+                if (!dot) continue;
+                const ir = item.getBoundingClientRect();
+                const dr = dot.getBoundingClientRect();
+                const text = item.querySelector('.thread-title-text');
+                const tr = text.getBoundingClientRect();
+                rows.push({titleLen: text.textContent.length,
+                           dotVisible: dr.width > 0 && dr.x >= ir.x && dr.x + dr.width <= ir.x + ir.width,
+                           dotLeadsText: dr.x < tr.x,
+                           truncated: text.scrollWidth > text.clientWidth});
+            }
+            return rows;
+        })()""")
+        assert spinners, 'no running threads found to check'
+        assert all(r['dotVisible'] and r['dotLeadsText'] for r in spinners), spinners
+        longest = max(r['titleLen'] for r in spinners)
+        any_truncated = any(r['truncated'] for r in spinners)
+        print(f"5. all {len(spinners)} running spinners visible and leading (longest title {longest} chars, truncated={any_truncated}): PASS")
         print('ALL PASS')
         return 0
     finally:
