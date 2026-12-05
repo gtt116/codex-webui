@@ -1551,6 +1551,9 @@ if ($('#composer-form')) {
   }
 
   function applyThread(thread, id) {
+    // followOutput survives from the previous thread: landing mid-history after
+    // a switch feels broken. A new thread always starts at the latest output.
+    if (state.threadId !== (thread.id || id)) state.followOutput = true;
     state.threadId = thread.id || id;
     renderMessageQueue();
     localStorage.setItem('codex-webui-active-thread', state.threadId);

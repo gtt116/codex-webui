@@ -42,10 +42,10 @@ def main():
         browser.ev(r"""(() => {
             // deterministic: delay the first thread/read so the loading state is observable
             const realFetch = window.fetch.bind(window);
-            window.__delayed = false;
             window.fetch = (url, opts) => {
-                if (!window.__delayed && String(url).match(/\/api\/threads\/[^/]+$/)) {
-                    window.__delayed = true;
+                // delay every uncached thread/read: background reconciles race
+                // the click and could otherwise consume the one-shot delay.
+                if (String(url).match(/\/api\/threads\/[^/]+$/)) {
                     return new Promise((res) => setTimeout(() => res(realFetch(url, opts)), 700));
                 }
                 return realFetch(url, opts);
@@ -65,7 +65,11 @@ def main():
         assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill never cleared'
         print('1. first open: header instant, loading pill + dim while fetching, then cleared: PASS')
 
-        # 2) switch to a second thread (uncached)
+        # 2) switch to a second thread (uncached), while reading this thread's
+        #    history upstream (followOutput=false) — the switch must still land
+        #    at the latest output instead of inheriting the old scroll offset.
+        browser.ev("document.getElementById('conversation').scrollTop = 0")
+        browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
         browser.ev("""(() => {
             const items = [...document.querySelectorAll('#thread-list button.thread-item')];
             items[2].click();
@@ -74,7 +78,19 @@ def main():
         while time.time() < deadline and topbar(browser) != second:
             time.sleep(0.05)
         assert topbar(browser) == second
-        print('2. second thread opened: PASS')
+        deadline = time.time() + 5
+        while time.time() < deadline and browser.ev("document.getElementById('thread-loading').classList.contains('hidden')") is False:
+            time.sleep(0.05)
+        at_bottom = browser.ev("""(() => {
+            const c = document.getElementById('conversation');
+            return c.scrollHeight - c.scrollTop - c.clientHeight < 50;
+        })()""")
+        assert at_bottom, 'switched thread did not land at the latest output'
+        print('2. second thread opened, lands at latest output: PASS')
+
+        # 2b) same check on the cached reopen path
+        browser.ev("document.getElementById('conversation').scrollTop = 0")
+        browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
 
         # 3) reopen the first thread: cache hit renders synchronously —
         #    title AND conversation content within 100ms, no 1s fetch stall.
@@ -90,7 +106,12 @@ def main():
         assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill shown on cache hit'
         assert not browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'dimmed on cache hit'
         assert browser.ev("document.querySelectorAll('#thread-list button.thread-item.active').length") == 1
-        print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms: PASS')
+        at_bottom = browser.ev("""(() => {
+            const c = document.getElementById('conversation');
+            return c.scrollHeight - c.scrollTop - c.clientHeight < 50;
+        })()""")
+        assert at_bottom, 'cached reopen did not land at the latest output'
+        print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms, at latest output: PASS')
 
         # 4) background reconcile settles without disturbing the view
         time.sleep(1.5)
