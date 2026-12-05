@@ -85,6 +85,7 @@ if ($('#composer-form')) {
     lastEventAt: 0,
     awaitingTurn: false,
     stopArmTimer: null,
+    fleetFilter: null,
     stopArmedAt: 0,
     optimisticUsers: [],
     sessionTokens: 0,
@@ -830,12 +831,27 @@ if ($('#composer-form')) {
     renderThreads();
   }
 
+  function needsInputThreadId() {
+    return state.pendingApproval?.params?.threadId || null;
+  }
+
+  function setFleetFilter(filter) {
+    state.fleetFilter = state.fleetFilter === filter ? null : filter;
+    renderThreads();
+  }
+
   function updateFleetStrip() {
     const working = state.threads.filter((t) => state.activeThreadIds.has(t.id)).length;
     const needs = state.pendingApproval ? 1 : 0;
     const idle = Math.max(0, state.threads.length - working);
-    if ($('#fleet-working')) $('#fleet-working').textContent = `${working} working`;
-    if ($('#fleet-needs')) $('#fleet-needs').textContent = `${needs} need input`;
+    if ($('#fleet-working')) {
+      $('#fleet-working').textContent = `${working} working`;
+      $('#fleet-working').setAttribute('aria-pressed', state.fleetFilter === 'working' ? 'true' : 'false');
+    }
+    if ($('#fleet-needs')) {
+      $('#fleet-needs').textContent = `${needs} need input`;
+      $('#fleet-needs').setAttribute('aria-pressed', state.fleetFilter === 'needs' ? 'true' : 'false');
+    }
     if ($('#fleet-idle')) $('#fleet-idle').textContent = `${idle} idle`;
   }
 
@@ -850,6 +866,8 @@ if ($('#composer-form')) {
         return hay.includes(query);
       });
     }
+    if (state.fleetFilter === 'working') threads = threads.filter((t) => state.activeThreadIds.has(t.id));
+    else if (state.fleetFilter === 'needs') threads = threads.filter((t) => t.id === needsInputThreadId());
     const pinned = loadPinnedIds();
     threads.sort((a, b) => {
       const ap = pinned.has(a.id) ? 0 : 1;
@@ -864,7 +882,7 @@ if ($('#composer-form')) {
     if (!threads.length) {
       const empty = document.createElement('p');
       empty.className = 'thread-item';
-      empty.textContent = query ? 'No matching threads' : 'No threads yet';
+      empty.textContent = query || state.fleetFilter ? 'No matching threads' : 'No threads yet';
       list.append(empty);
       return;
     }
@@ -1775,7 +1793,7 @@ if ($('#composer-form')) {
     $('#approval-summary').textContent = summary.summary;
     $('#approval-details').textContent = JSON.stringify(requestMessage.params, null, 2);
     $('#approval-drawer').classList.remove('hidden');
-    updateFleetStrip();
+    renderThreads();
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try { new Notification('Codex needs input', { body: summary.title }); } catch { /* ignore */ }
     }
@@ -1790,8 +1808,9 @@ if ($('#composer-form')) {
         body: JSON.stringify({ decision }),
       });
       state.pendingApproval = null;
+      if (state.fleetFilter === 'needs') state.fleetFilter = null;
       $('#approval-drawer').classList.add('hidden');
-      updateFleetStrip();
+      renderThreads();
       addEvent(decision.startsWith('accept') ? 'Action approved' : 'Action denied');
     } catch (error) {
       toast(error.message, 'error');
@@ -2121,6 +2140,8 @@ if ($('#composer-form')) {
   });
   $('#new-thread').addEventListener('click', newThread);
   $('#refresh-threads').addEventListener('click', loadThreads);
+  $('#fleet-working')?.addEventListener('click', () => setFleetFilter('working'));
+  $('#fleet-needs')?.addEventListener('click', () => setFleetFilter('needs'));
   $('#open-sidebar').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
   $('#close-sidebar').addEventListener('click', () => $('#sidebar').classList.remove('open'));
   document.addEventListener('click', (event) => {

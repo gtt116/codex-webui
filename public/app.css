@@ -239,9 +239,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2);
   color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .03em;
 }
+.fleet-chip { font-family: inherit; }
+button.fleet-chip { cursor: pointer; }
+button.fleet-chip:hover { border-color: var(--border-strong); background: var(--panel-3); }
 .fleet-chip.working { color: var(--green); border-color: var(--accent-line); }
 .fleet-chip.needs { color: var(--amber); border-color: var(--warn-soft); }
 .fleet-chip.idle { color: var(--muted); }
+.fleet-chip.working[aria-pressed="true"] { background: var(--ok-bg); border-color: var(--green); }
+.fleet-chip.needs[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--amber); }
 .session-search { display: block; margin: 0 0 8px; }
 .session-search input {
   width: 100%; min-height: 36px; padding: 8px 10px; border-radius: 9px;
@@ -876,6 +881,7 @@ select {
 @media (max-width: 760px) {
   :root { --chat-pad-x: max(12px, env(safe-area-inset-left)); }
   .mobile-only { display: inline-flex; }
+  button.fleet-chip { min-height: 30px; }
   body { overscroll-behavior: none; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
