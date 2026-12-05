@@ -120,6 +120,23 @@ def main():
         longest = max(r['titleLen'] for r in spinners)
         any_truncated = any(r['truncated'] for r in spinners)
         print(f"5. all {len(spinners)} running spinners visible and leading (longest title {longest} chars, truncated={any_truncated}): PASS")
+        # 6) avatars removed: message content starts flush and spans full width
+        layout = browser.ev("""(() => {
+            const conv = document.getElementById('conversation');
+            const cr = conv.getBoundingClientRect();
+            const cs = getComputedStyle(conv);
+            const main = document.querySelector('#conversation .message-main');
+            const mr = main ? main.getBoundingClientRect() : null;
+            return {avatars: document.querySelectorAll('#conversation .avatar').length,
+                    mainX: mr ? Math.round(mr.x) : null,
+                    convX: Math.round(cr.x + parseFloat(cs.paddingLeft)),
+                    mainW: mr ? Math.round(mr.width) : null,
+                    convW: Math.round(cr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight))};
+        })()""")
+        assert layout['avatars'] == 0, layout
+        assert layout['mainX'] is not None and abs(layout['mainX'] - layout['convX']) <= 1, layout
+        assert abs(layout['mainW'] - layout['convW']) <= 2, layout
+        print(f"6. no avatars, content flush (x={layout['mainX']}, width={layout['mainW']}): PASS")
         print('ALL PASS')
         return 0
     finally:

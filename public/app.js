@@ -1177,9 +1177,6 @@ if ($('#composer-form')) {
     $('#conversation').classList.remove('hidden');
     const article = document.createElement('article');
     article.className = `message ${role}`;
-    const avatar = document.createElement('div');
-    avatar.className = 'avatar';
-    avatar.textContent = role === 'user' ? 'Y' : 'C';
     const wrapper = document.createElement('div');
     wrapper.className = 'message-main';
     const label = document.createElement('div');
@@ -1194,7 +1191,7 @@ if ($('#composer-form')) {
       renderMessageContent(body, text, images);
     }
     wrapper.append(label, body);
-    article.append(avatar, wrapper);
+    article.append(wrapper);
     $('#conversation').append(article);
     if (state.followOutput) scrollToLatest();
     if (streaming) state.streamingNode = body;
