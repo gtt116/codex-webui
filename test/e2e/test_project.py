@@ -74,38 +74,55 @@ def main():
         assert 'Pinned' in groups['labels'], groups['labels']
         print(f"1. sidebar groups by cwd ({len(groups['labels'])} groups): PASS")
 
-        # 2) fuzzy search picks a folder, then a project is created from it
+        # 2) the composer is the only workspace picker on a new thread
+        assert not browser.ev("!!document.getElementById('workspace-search')"), 'empty-state workspace input still exists'
+        assert not browser.ev("!!document.querySelector('.workspace-picker')"), 'empty-state workspace picker still exists'
         browser.ev(MOCK)
-        browser.ev("document.getElementById('workspace-search').value = 'wbui-prob'")
+        browser.ev("document.getElementById('composer-workspace').click()")
+        time.sleep(0.2)
+        popover_box = browser.ev(r"""(() => {
+            const box = document.getElementById('composer-workspace-popover').getBoundingClientRect();
+            return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
+        })()""")
+        assert popover_box['top'] >= 0 and popover_box['bottom'] <= 844, popover_box
+        assert popover_box['left'] >= 0 and popover_box['right'] <= 390, popover_box
+        hit = browser.ev(r"""(() => {
+            const box = document.getElementById('composer-workspace-search').getBoundingClientRect();
+            const node = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return node ? node.id || node.tagName : null;
+        })()""")
+        assert hit == 'composer-workspace-search', f'popover is covered by {hit}'
         browser.ev("""(() => {
-            const input = document.getElementById('workspace-search');
+            const input = document.getElementById('composer-workspace-search');
+            input.value = 'wbui-prob';
             input.dispatchEvent(new Event('focus'));
             input.dispatchEvent(new Event('input', {bubbles: true}));
         })()""")
         deadline = time.time() + 3
         row = None
         while time.time() < deadline:
-            row = browser.ev("document.querySelector('#workspace-results .workspace-result span')?.textContent || null")
+            row = browser.ev("document.querySelector('#composer-workspace-results .workspace-result span')?.textContent || null")
             if row: break
             time.sleep(0.1)
         assert row == 'webui-probe', f'fuzzy search should find webui-probe, got {row}'
         browser.ev("""(() => {
-            const rows = [...document.querySelectorAll('#workspace-results .workspace-result')];
+            const rows = [...document.querySelectorAll('#composer-workspace-results .workspace-result')];
             rows.find((r) => r.querySelector('span').textContent === 'webui-probe')?.click();
         })()""")
         time.sleep(0.4)
-        assert browser.ev("document.getElementById('workspace-search').value") == 'webui-probe'
+        assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'webui-probe'
+        assert browser.ev("document.getElementById('thread-path').textContent") == '/disk1/webui-probe'
 
-        # 2a2) the choice is remembered across a reload (not reset to the root)
+        # 2a) the choice is remembered across a reload (not reset to the root)
         browser.goto(WEBUI_URL + '/', 3)
         deadline = time.time() + 6
-        while time.time() < deadline and not browser.ev("document.getElementById('workspace-search').value"):
+        while time.time() < deadline and browser.ev("document.querySelector('.composer-workspace-name')?.textContent || ''") != 'webui-probe':
             time.sleep(0.2)
-        assert browser.ev("document.getElementById('workspace-search').value") == 'webui-probe', 'choice not remembered'
+        assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'webui-probe', 'choice not remembered'
         browser.ev("document.getElementById('new-thread').click()")
         time.sleep(0.4)
         assert browser.ev("document.getElementById('thread-path').textContent") == '/disk1/webui-probe', 'new thread did not use the choice'
-        print('2a. fuzzy search, selection remembered across reload: PASS')
+        print('2a. composer fuzzy search and remembered selection: PASS')
         browser.ev(MOCK)
 
         # 2b) create a project from the selected folder (mocked server)
@@ -118,19 +135,22 @@ def main():
         assert posts, 'no POST to /api/projects'
         assert posts[0]['body'].get('name') == 'e2e-project', posts[0]['body']
         assert posts[0]['body'].get('root', '').endswith('/webui-probe'), posts[0]['body']
-        assert browser.ev("document.getElementById('workspace-search').value") == 'e2e-project'
-        print('2b. save-as-project creates it and selects it: PASS')
+        deadline = time.time() + 3
+        while time.time() < deadline and browser.ev("document.querySelector('.composer-workspace-name').textContent") != 'e2e-project':
+            time.sleep(0.1)
+        assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'e2e-project'
+        print('2b. composer project-create button works: PASS')
 
-        # 3) the composer picker selects the project for a new thread
+        # 3) the composer picker selects folder or project for a new thread
         assert browser.ev("!!document.getElementById('composer-workspace')"), 'composer workspace button missing'
         assert not browser.ev("document.getElementById('composer-workspace').classList.contains('hidden')"), 'composer picker hidden on a new thread'
-        metrics = browser.ev(r'''(() => {
-            const footer = document.querySelector('.composer-footer');
-            const send = document.querySelector('.send-button');
+        metrics = browser.ev(r"""(() => {
+            const settings = document.querySelector('.composer-settings');
+            const create = document.getElementById('save-project');
             const button = document.getElementById('composer-workspace');
-            const available = footer.clientWidth - send.offsetWidth - 12;
+            const available = settings.clientWidth - create.offsetWidth - 8;
             return { button: button.offsetWidth, available };
-        })()''')
+        })()""")
         assert metrics['button'] / metrics['available'] >= 0.85, metrics
         browser.ev("document.getElementById('composer-workspace').click()")
         time.sleep(0.3)
@@ -144,14 +164,23 @@ def main():
         deadline = time.time() + 3
         while time.time() < deadline and not browser.ev("!!document.querySelector('#composer-workspace-results .workspace-result span')"):
             time.sleep(0.1)
+        roots = browser.ev(r"""(() => [...document.querySelectorAll('#composer-workspace-results .workspace-result')]
+            .map((row) => ({
+                name: row.querySelector('span').textContent,
+                kind: row.querySelector('small').textContent,
+                path: row.querySelector('small').title,
+            }))
+            .filter((row) => row.path === '/disk1/webui-probe'))()""")
+        assert len(roots) == 1, f'project root duplicated: {roots}'
+        assert roots[0]['kind'] == 'project', roots
         browser.ev("""(() => {
             const rows = [...document.querySelectorAll('#composer-workspace-results .workspace-result')];
-            rows.find((r) => r.querySelector('span').textContent === 'e2e-project')?.click();
+            rows.find((r) => r.querySelector('small').title === '/disk1/webui-probe')?.click();
         })()""")
         time.sleep(0.3)
         assert browser.ev("document.getElementById('composer-workspace-popover').classList.contains('hidden')"), 'popover stayed open'
         assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'e2e-project'
-        print('3a. composer picker selects the project: PASS')
+        print('3a. composer picker selects the deduped project: PASS')
 
         # 3b) a new thread joins the project: projectId on thread creation.
         #    A late auto-resume can re-open an active thread; force the clean

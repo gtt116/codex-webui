@@ -24,7 +24,6 @@
         <div><strong>Codex WebUI</strong><span>Self-hosted · free</span></div>
         <button class="icon-button mobile-only" id="close-sidebar" aria-label="Close sidebar">×</button>
       </header>
-      <button class="new-thread" id="new-thread">＋ New thread</button>
       <div class="fleet-strip" id="fleet-strip" aria-label="Thread status">
         <button type="button" class="fleet-chip working" id="fleet-working">0 working</button>
         <button type="button" class="fleet-chip needs" id="fleet-needs">0 need input</button>
@@ -55,6 +54,7 @@
           <span id="thread-path">Choose a workspace to begin</span>
         </div>
         <div class="top-actions">
+          <button type="button" class="new-thread" id="new-thread" title="New thread">＋ New</button>
           <span class="mode-pill full-access" id="permission-pill">YOLO</span>
           <span class="status-pill" id="run-status"><i></i> Ready</span>
           <button class="activity-toggle" id="activity-toggle" type="button"><span class="activity-pulse"></span> Activity</button>
@@ -67,21 +67,11 @@
           <div class="orb">C</div>
           <p class="eyebrow">SELF-HOSTED · FULL ACCESS</p>
           <h1>What should we work on?</h1>
-          <p>Pick a project folder, then ask Codex to inspect, build, test, or explain anything on this machine.</p>
+          <p>Choose a project in the composer below, then ask Codex to inspect, build, test, or explain anything on this machine.</p>
           <div class="empty-badges" aria-hidden="true">
             <span class="empty-badge">Free forever</span>
             <span class="empty-badge">Your machine</span>
             <span class="empty-badge">Optional tip</span>
-          </div>
-          <div class="workspace-picker">
-            <div class="workspace-combobox">
-              <label>
-                <span>Working folder</span>
-                <input type="text" id="workspace-search" placeholder="Search folders…" autocomplete="off" spellcheck="false" aria-label="Search working folder">
-              </label>
-              <div class="workspace-results hidden" id="workspace-results" role="listbox" aria-label="Matching folders"></div>
-            </div>
-            <button type="button" class="text-button" id="save-project" title="Save the selected folder as a Codex project">＋ Project</button>
           </div>
           <div class="suggestions">
             <button data-prompt="Explore this repository and explain the overall architecture.">Explore this repository</button>
@@ -142,6 +132,7 @@
               <button type="button" id="composer-workspace" class="composer-workspace hidden" aria-haspopup="listbox" title="Choose project or folder for the new thread">
                 <span class="composer-workspace-name"></span><small>▾</small>
               </button>
+              <button type="button" id="save-project" class="composer-project-create hidden" title="Save the selected folder as a Codex project" aria-label="Create project">＋</button>
               <span id="active-workspace"></span>
               <div class="composer-workspace-popover hidden" id="composer-workspace-popover">
                 <input type="text" id="composer-workspace-search" placeholder="Search projects and folders…" autocomplete="off" spellcheck="false" aria-label="Search project or folder">

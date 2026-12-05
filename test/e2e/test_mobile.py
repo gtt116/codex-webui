@@ -18,6 +18,8 @@ def main():
         browser.ws.settimeout(30)
         assert browser.ev("getComputedStyle(document.getElementById('open-sidebar')).display") != 'none'
         assert browser.ev("getComputedStyle(document.querySelector('.composer')).boxShadow") == 'none'
+        assert browser.ev("!!document.getElementById('new-thread').closest('.topbar')"), 'new-thread button is not in the chat topbar'
+        assert not browser.ev("document.getElementById('new-thread').closest('#sidebar')"), 'new-thread button is still in the sidebar'
         print('viewport width:', browser.ev('window.innerWidth'), '| mobile layout: OK')
 
         def open_state():

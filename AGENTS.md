@@ -4,6 +4,10 @@
 
 Three layers; run them after any change:
 
+Every new feature must add or extend a test in the same change. Choose the
+lowest layer that can prove the behavior; a feature is not complete until its
+test is included.
+
 ```bash
 # 1. Syntax check (server.js + public/app.js) — no side effects
 npm run check
