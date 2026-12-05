@@ -135,6 +135,46 @@ def main():
         assert not diagram['unsafeLinks'], diagram
         assert not diagram['failed'], diagram
         print('2. Mermaid fenced code renders as a styled, sanitized SVG: PASS')
+
+        inline = browser.ev(r"""(() => {
+            const svg = document.querySelector('.md-mermaid > svg');
+            const box = svg.getBoundingClientRect();
+            return { id: svg.id, width: box.width, modalHidden: document.getElementById('mermaid-modal').classList.contains('hidden') };
+        })()""")
+        assert inline['modalHidden'], inline
+        browser.ev("document.querySelector('.md-mermaid').click()")
+        deadline = time.time() + 3
+        while time.time() < deadline and browser.ev("document.getElementById('mermaid-modal').classList.contains('hidden')"):
+            time.sleep(0.1)
+        enlarged = browser.ev(r"""(() => {
+            const modal = document.getElementById('mermaid-modal');
+            const svg = document.querySelector('#mermaid-viewer > svg');
+            const box = svg.getBoundingClientRect();
+            const style = svg.querySelector('style');
+            return {
+                hidden: modal.classList.contains('hidden'),
+                id: svg.id,
+                width: box.width,
+                styleUsesCloneId: Boolean(style && style.textContent.includes(`#${svg.id}`)),
+                viewerChildren: document.getElementById('mermaid-viewer').children.length,
+            };
+        })()""")
+        assert not enlarged['hidden'], enlarged
+        assert enlarged['id'] != inline['id'], enlarged
+        assert enlarged['width'] > inline['width'], {inline: inline, enlarged: enlarged}
+        assert enlarged['styleUsesCloneId'], enlarged
+        assert enlarged['viewerChildren'] == 1, enlarged
+        browser.ev("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))")
+        deadline = time.time() + 3
+        while time.time() < deadline and not browser.ev("document.getElementById('mermaid-modal').classList.contains('hidden')"):
+            time.sleep(0.1)
+        closed = browser.ev(r"""(() => ({
+            hidden: document.getElementById('mermaid-modal').classList.contains('hidden'),
+            viewerChildren: document.getElementById('mermaid-viewer').children.length,
+        }))()""")
+        assert closed['hidden'], closed
+        assert closed['viewerChildren'] == 0, closed
+        print('3. Mermaid diagram opens enlarged and closes with Escape: PASS')
         print('ALL PASS')
         return 0
     finally:

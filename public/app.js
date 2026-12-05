@@ -1088,6 +1088,8 @@ if ($('#composer-form')) {
   const MERMAID_MODULE = '/vendor/mermaid/mermaid.esm.min.mjs';
   let mermaidModulePromise = null;
   let mermaidSequence = 0;
+  let mermaidZoomSequence = 0;
+  let mermaidModalReturnFocus = null;
 
   function localImageUrl(value) {
     if (typeof value !== 'string') return null;
@@ -1194,7 +1196,42 @@ if ($('#composer-form')) {
     });
   }
 
-  async function renderMermaidDiagram(wrap, code) {
+  function cloneMermaidSvg(svg) {
+    const clone = svg.cloneNode(true);
+    const idMap = new Map();
+    [clone, ...clone.querySelectorAll('[id]')].forEach((node) => {
+      const oldId = node.id;
+      const newId = `${oldId}-zoom-${++mermaidZoomSequence}`;
+      idMap.set(oldId, newId);
+      node.id = newId;
+    });
+    const rewriteIds = (value) => {
+      let result = String(value || '');
+      for (const [oldId, newId] of idMap) result = result.replaceAll(`#${oldId}`, `#${newId}`);
+      return result;
+    };
+    clone.querySelectorAll('style').forEach((style) => {
+      style.textContent = rewriteIds(style.textContent);
+    });
+    clone.querySelectorAll('*').forEach((node) => {
+      for (const attribute of [...node.attributes]) {
+        if (attribute.value.includes('#')) attribute.value = rewriteIds(attribute.value);
+      }
+    });
+    return clone;
+  }
+
+  function openMermaidModal(svg, trigger) {
+    const modal = $('#mermaid-modal');
+    const viewer = $('#mermaid-viewer');
+    if (!modal || !viewer || !svg) return;
+    mermaidModalReturnFocus = trigger || document.activeElement;
+    viewer.replaceChildren(cloneMermaidSvg(svg));
+    modal.classList.remove('hidden');
+    $('#close-mermaid')?.focus();
+  }
+
+  async function renderMermaidDiagram(wrap, expand, code) {
     try {
       const mermaid = await loadMermaid();
       mermaid.initialize({
@@ -1212,7 +1249,8 @@ if ($('#composer-form')) {
       }
       const node = parsed.documentElement;
       sanitizeMermaidSvg(node);
-      wrap.replaceChildren(node);
+      wrap.setAttribute('aria-busy', 'false');
+      wrap.replaceChildren(expand, node);
       bindFunctions?.(node);
       if (state.followOutput) scrollToLatest();
     } catch (error) {
@@ -1220,7 +1258,10 @@ if ($('#composer-form')) {
       const failure = document.createElement('div');
       failure.className = 'md-mermaid-error';
       failure.textContent = `Mermaid render failed: ${error.message}`;
-      wrap.replaceChildren(failure);
+      expand.hidden = true;
+      wrap.setAttribute('aria-busy', 'false');
+      wrap.classList.add('failed');
+      wrap.replaceChildren(expand, failure);
       appendCodeBlock(wrap, 'mermaid', code);
     }
   }
@@ -1228,12 +1269,31 @@ if ($('#composer-form')) {
   function appendMermaidDiagram(container, code) {
     const wrap = document.createElement('div');
     wrap.className = 'md-mermaid';
+    wrap.title = 'Click to enlarge diagram';
+    wrap.setAttribute('aria-busy', 'true');
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'md-mermaid-expand';
+    expand.textContent = '⤢';
+    expand.title = 'Enlarge diagram';
+    expand.setAttribute('aria-label', 'Enlarge diagram');
     const status = document.createElement('div');
     status.className = 'md-mermaid-status';
     status.textContent = 'Rendering diagram…';
-    wrap.append(status);
+    expand.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const svg = wrap.querySelector(':scope > svg');
+      if (svg) openMermaidModal(svg, expand);
+    });
+    wrap.addEventListener('click', (event) => {
+      if (event.target.closest?.('a')) return;
+      const svg = wrap.querySelector(':scope > svg');
+      if (svg) openMermaidModal(svg, expand);
+    });
+    wrap.append(expand, status);
     container.append(wrap);
-    renderMermaidDiagram(wrap, code);
+    renderMermaidDiagram(wrap, expand, code);
   }
 
   function appendInlineMarkdown(parent, text) {
@@ -2866,8 +2926,22 @@ if ($('#composer-form')) {
   $('#pref-accent')?.addEventListener('change', () => {
     document.body.dataset.accent = $('#pref-accent').value || 'green';
   });
+  const mermaidModal = $('#mermaid-modal');
+  function closeMermaidModal() {
+    mermaidModal?.classList.add('hidden');
+    $('#mermaid-viewer')?.replaceChildren();
+    const focus = mermaidModalReturnFocus;
+    mermaidModalReturnFocus = null;
+    focus?.focus?.();
+  }
+  $('#close-mermaid')?.addEventListener('click', closeMermaidModal);
+  mermaidModal?.addEventListener('click', (event) => {
+    if (event.target === mermaidModal) closeMermaidModal();
+  });
+
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (mermaidModal && !mermaidModal.classList.contains('hidden')) closeMermaidModal();
     if (prefsModal && !prefsModal.classList.contains('hidden')) closePrefsModal();
     if (galleryModal && !galleryModal.classList.contains('hidden')) galleryModal.classList.add('hidden');
   });

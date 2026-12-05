@@ -287,8 +287,14 @@ test('Mermaid diagrams render locally and are sanitized', () => {
   assert.match(app, /suppressErrorRendering: true/);
   assert.match(app, /function sanitizeMermaidSvg/);
   assert.match(app, /function appendMermaidDiagram/);
+  assert.match(app, /function cloneMermaidSvg/);
+  assert.match(app, /function openMermaidModal/);
+  assert.match(app, /function closeMermaidModal/);
   assert.doesNotMatch(app, /innerHTML\s*=/);
+  assert.match(html, /id="mermaid-modal"/);
   assert.match(css, /\.md-mermaid/);
+  assert.match(css, /\.mermaid-modal/);
+  assert.match(css, /\.mermaid-viewer > svg/);
   assert.match(server, /'\.mjs': 'text\/javascript; charset=utf-8'/);
   assert.match(server, /style-src 'self' 'unsafe-inline'/);
   assert.match(mermaid, /mermaid/i);
