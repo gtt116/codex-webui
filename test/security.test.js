@@ -372,6 +372,9 @@ test('mobile layout supports iPhone safe areas, dynamic viewport, and keyboard-s
   assert.match(css, /overflow-anchor: none/);
   assert.match(viewport, /visualViewport/);
   assert.match(viewport, /offsetTop/);
+  assert.match(viewport, /textEntryFocused \? Math\.round/);
+  assert.match(viewport, /if \(textEntryFocused\) scheduleSync\(\)/);
+  assert.doesNotMatch(app, /setProperty\('--app-top'/);
   assert.match(app, /function keepLatestVisibleWhileTyping/);
   assert.match(app, /visualViewport\?\.addEventListener\('resize', restoreLatest\)/);
 });

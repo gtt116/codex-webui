@@ -3,27 +3,6 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
-/** Keep the app shell sized to the *visible* viewport (not layout 100vh). */
-function syncAppHeight() {
-  const viewport = window.visualViewport;
-  const height = Math.round((viewport && viewport.height) || window.innerHeight || 0);
-  const width = Math.round((viewport && viewport.width) || window.innerWidth || 0);
-  const style = document.documentElement.style;
-  if (height > 0) {
-    style.setProperty('--app-height', `${height}px`);
-  }
-  if (width > 0) style.setProperty('--app-width', `${width}px`);
-  style.setProperty('--app-top', `${Math.round((viewport && viewport.offsetTop) || 0)}px`);
-  style.setProperty('--app-left', `${Math.round((viewport && viewport.offsetLeft) || 0)}px`);
-}
-syncAppHeight();
-window.addEventListener('resize', syncAppHeight);
-window.addEventListener('orientationchange', syncAppHeight);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', syncAppHeight);
-  window.visualViewport.addEventListener('scroll', syncAppHeight);
-}
-
 async function request(url, options = {}) {
   const response = await fetch(url, {
     ...options,

@@ -22,6 +22,50 @@ def main():
         assert not browser.ev("document.getElementById('new-thread').closest('#sidebar')"), 'new-thread button is still in the sidebar'
         print('viewport width:', browser.ev('window.innerWidth'), '| mobile layout: OK')
 
+        # 0) ordinary visual-viewport scrolling must not reposition the app;
+        #    only keyboard/text focus may pin the shell to the visible viewport.
+        viewport_pin = browser.ev(r"""(() => {
+            document.activeElement?.blur();
+            Object.defineProperty(window.visualViewport, 'offsetTop', {
+                configurable: true,
+                get: () => 123,
+            });
+            window.visualViewport.dispatchEvent(new Event('scroll'));
+            return new Promise((resolve) => requestAnimationFrame(() => resolve({
+                unfocused: getComputedStyle(document.documentElement).getPropertyValue('--app-top'),
+                shellTop: document.querySelector('.shell').getBoundingClientRect().top,
+            })));
+        })()""")
+        assert viewport_pin['unfocused'] == '0px', viewport_pin
+        assert viewport_pin['shellTop'] == 0, viewport_pin
+
+        viewport_pin = browser.ev(r"""(() => {
+            const message = document.getElementById('message');
+            message.focus();
+            message.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+            window.visualViewport.dispatchEvent(new Event('scroll'));
+            return new Promise((resolve) => requestAnimationFrame(() => resolve({
+                focused: getComputedStyle(document.documentElement).getPropertyValue('--app-top'),
+                shellTop: document.querySelector('.shell').getBoundingClientRect().top,
+            })));
+        })()""")
+        assert viewport_pin['focused'] == '123px', viewport_pin
+        assert viewport_pin['shellTop'] == 123, viewport_pin
+
+        viewport_pin = browser.ev(r"""(() => {
+            const message = document.getElementById('message');
+            message.blur();
+            message.dispatchEvent(new FocusEvent('focusout', {bubbles: true}));
+            window.visualViewport.dispatchEvent(new Event('scroll'));
+            return new Promise((resolve) => requestAnimationFrame(() => resolve({
+                blurred: getComputedStyle(document.documentElement).getPropertyValue('--app-top'),
+                shellTop: document.querySelector('.shell').getBoundingClientRect().top,
+            })));
+        })()""")
+        assert viewport_pin['blurred'] == '0px', viewport_pin
+        assert viewport_pin['shellTop'] == 0, viewport_pin
+        print('0. visual-viewport scroll only pins during text focus: PASS')
+
         def open_state():
             return browser.ev("document.getElementById('sidebar').classList.contains('open')")
 
