@@ -115,7 +115,6 @@ if ($('#composer-form')) {
     theme: 'dark',
     accent: 'green',
     amtToolsEnabled: false,
-    notifyOnComplete: false,
     permissionMode: '',
   };
   const CLI_ONLY = 'Available in the terminal CLI; its TUI flow is not exposed by app-server.';
@@ -382,31 +381,41 @@ if ($('#composer-form')) {
   }
 
   async function queueSubmission({ text, attachments }) {
+    const threadId = state.threadId;
     const restore = () => {
       $('#message').value = text || '';
+      $('#message').dispatchEvent(new Event('input'));
       if (attachments?.length) {
         state.attachments = attachments;
         renderAttachments();
       }
+      saveDraft();
     };
-    if (!state.threadId) {
+    if (!threadId) {
       toast('Open a thread before queueing', 'error');
       restore();
       return;
     }
+    // A queued submission is no longer a draft. Clear it before the request so
+    // switching threads cannot race the response and resurrect the text.
+    clearDraft();
     try {
-      await request(`/api/threads/${encodeURIComponent(state.threadId)}/queue`, {
+      await request(`/api/threads/${encodeURIComponent(threadId)}/queue`, {
         method: 'POST',
         body: JSON.stringify({
           text: text || '',
           attachments: (attachments || []).map(({ name, path, mimeType }) => ({ name, path, mimeType })),
         }),
       });
+      if (state.threadId !== threadId) return;
       clearAttachments();
       await refreshThreadQueue();
     } catch (error) {
       toast(error.message, 'error');
-      restore();
+      if (state.threadId === threadId) restore();
+      else {
+        try { localStorage.setItem(draftKey(threadId), text || ''); } catch { /* ignore */ }
+      }
     }
   }
 
@@ -467,7 +476,6 @@ if ($('#composer-form')) {
     if ($('#pref-theme')) $('#pref-theme').value = prefs.theme || 'dark';
     if ($('#pref-accent')) $('#pref-accent').value = prefs.accent || 'green';
     if ($('#pref-amt-tools-enabled')) $('#pref-amt-tools-enabled').checked = Boolean(prefs.amtToolsEnabled);
-    if ($('#pref-notify-complete')) $('#pref-notify-complete').checked = Boolean(prefs.notifyOnComplete);
     if ($('#pref-permission-mode')) $('#pref-permission-mode').value = prefs.permissionMode || '';
     const labels = { '': 'Default', restrictive: 'Restrictive', moderate: 'Moderate', yolo: 'YOLO' };
     if ($('#permission-pill')) $('#permission-pill').textContent = labels[prefs.permissionMode] || labels[''];
@@ -1027,8 +1035,8 @@ if ($('#composer-form')) {
     list.scrollTop = scrollTop;
   }
 
-  function draftKey() {
-    return `codex-webui-draft:${state.threadId || 'new'}`;
+  function draftKey(threadId = state.threadId) {
+    return `codex-webui-draft:${threadId || 'new'}`;
   }
   function saveDraft() {
     const text = $('#message')?.value || '';
@@ -1048,91 +1056,6 @@ if ($('#composer-form')) {
   }
   function clearDraft() {
     try { localStorage.removeItem(draftKey()); } catch { /* ignore */ }
-  }
-
-  function base64UrlToUint8Array(value) {
-    const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const raw = atob(padded);
-    const output = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
-    return output;
-  }
-
-  async function syncWebPush({ silent = true } = {}) {
-    try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-      const registration = await navigator.serviceWorker.register('/sw.js');
-      const prefs = state.prefs || loadPrefs();
-      const existing = await registration.pushManager.getSubscription();
-      if (!prefs.notifyOnComplete) {
-        if (existing) {
-          await request('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: existing.endpoint }) });
-          await existing.unsubscribe();
-        }
-        return;
-      }
-      // iOS only exposes Notification inside an installed home-screen web app.
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      let subscription = existing;
-      if (!subscription) {
-        const { publicKey } = await request('/api/push/key');
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: base64UrlToUint8Array(publicKey),
-        });
-      }
-      await request('/api/push/subscribe', {
-        method: 'POST',
-        body: JSON.stringify(subscription.toJSON()),
-      });
-    } catch (error) {
-      console.warn('web push sync failed:', error.message);
-      if (!silent) toast(`Push setup failed: ${error.message}`, 'error');
-    }
-  }
-
-  async function requestPushPermissionAndSubscribe() {
-    if (typeof Notification === 'undefined') {
-      toast('This app cannot show notifications yet', 'error');
-      return;
-    }
-    if (Notification.permission === 'default') {
-      // iOS requires a user gesture: this runs from the prefs save click.
-      const result = await Notification.requestPermission();
-      if (result !== 'granted') {
-        toast('Notifications blocked in system settings', 'error');
-        return;
-      }
-    }
-    await syncWebPush({ silent: false });
-  }
-
-  $('#push-test')?.addEventListener('click', async () => {
-    try {
-      await requestPushPermissionAndSubscribe();
-      const result = await request('/api/push/test', { method: 'POST', body: '{}' });
-      const failed = (result.results || []).filter((entry) => entry.status !== 201);
-      if (failed.length) toast(`Push test failed: ${failed.map((entry) => `${entry.host} ${entry.status || entry.error}`).join(', ')}`, 'error');
-      else toast(`Test notification sent to ${result.results?.length || 0} device(s)`);
-    } catch (error) {
-      toast(error.message, 'error');
-    }
-  });
-
-  function notifyTurnComplete(title = 'Codex finished') {
-    const prefs = state.prefs || loadPrefs();
-    if (!prefs.notifyOnComplete) return;
-    if (typeof Notification === 'undefined') return;
-    if (Notification.permission === 'granted') {
-      try {
-        new Notification(title, {
-          body: $('#thread-title')?.textContent || 'Your turn is complete',
-        });
-      } catch { /* ignore */ }
-    } else if (Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
   }
 
   function copyLastAssistant() {
@@ -1792,7 +1715,6 @@ if ($('#composer-form')) {
     state.awaitingTurn = false;
     state.turnId = null;
     stopResyncLoop();
-    notifyTurnComplete('Codex finished');
     resyncThread({ force: true });
     scheduleCatchupResync();
     loadThreads();
@@ -2107,9 +2029,6 @@ if ($('#composer-form')) {
     $('#approval-details').textContent = JSON.stringify(requestMessage.params, null, 2);
     $('#approval-drawer').classList.remove('hidden');
     renderThreads();
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try { new Notification('Codex needs input', { body: summary.title }); } catch { /* ignore */ }
-    }
   }
 
   async function decideApproval(decision) {
@@ -2453,7 +2372,6 @@ if ($('#composer-form')) {
         else setWorkspaceChoice(workspaceEntries()[0] || null);
       }
       connectEvents();
-      syncWebPush();
       request('/api/status').then(() => setConnected(true)).catch(() => {});
       await loadThreads();
       const prefs = state.prefs || loadPrefs();
@@ -2550,11 +2468,6 @@ if ($('#composer-form')) {
     else hideCommands();
   });
 
-  $('#attach-button').addEventListener('click', () => $('#file-input').click());
-  $('#file-input').addEventListener('change', async (event) => {
-    await queueFiles(event.target.files || []);
-    event.target.value = '';
-  });
   const composer = $('#composer-form');
   composer.addEventListener('dragover', (event) => {
     event.preventDefault();
@@ -2692,7 +2605,19 @@ if ($('#composer-form')) {
   $('#refresh-threads').addEventListener('click', loadThreads);
   $('#fleet-working')?.addEventListener('click', () => setFleetFilter('working'));
   $('#fleet-needs')?.addEventListener('click', () => setFleetFilter('needs'));
-  $('#open-sidebar').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  function openSidebar() {
+    const sidebar = $('#sidebar');
+    if (sidebar.classList.contains('open')) return;
+    sidebar.classList.add('open');
+    // The drawer is the thread board: refresh it every time it becomes visible.
+    loadThreads();
+  }
+
+  $('#open-sidebar').addEventListener('click', () => {
+    const sidebar = $('#sidebar');
+    if (sidebar.classList.contains('open')) sidebar.classList.remove('open');
+    else openSidebar();
+  });
   $('#close-sidebar').addEventListener('click', () => $('#sidebar').classList.remove('open'));
   document.addEventListener('click', (event) => {
     const sidebar = $('#sidebar');
@@ -2719,7 +2644,7 @@ if ($('#composer-form')) {
     // Horizontal-dominant swipe: vertical drags (scrolling) must not trigger.
     if (dx > 48 && Math.abs(dx) > Math.abs(dy) * 2) {
       edgeSwipe = null;
-      $('#sidebar').classList.add('open');
+      openSidebar();
     }
   }, { passive: true });
   document.addEventListener('touchend', (event) => {
@@ -2808,13 +2733,10 @@ if ($('#composer-form')) {
       theme: $('#pref-theme')?.value || 'dark',
       accent: $('#pref-accent')?.value || 'green',
       amtToolsEnabled: Boolean($('#pref-amt-tools-enabled')?.checked),
-      notifyOnComplete: Boolean($('#pref-notify-complete')?.checked),
       permissionMode: $('#pref-permission-mode')?.value ?? '',
     };
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
-    if (partial.notifyOnComplete) requestPushPermissionAndSubscribe();
-    else syncWebPush({ silent: false });
     toast('Preferences saved');
   }
 

@@ -12,9 +12,6 @@ const PROJECT_ROOT = __dirname;
 const PUBLIC_ROOT = path.join(PROJECT_ROOT, 'public');
 const UPLOAD_ROOT = path.join(PROJECT_ROOT, 'data', 'uploads');
 const SESSION_STORE = path.join(PROJECT_ROOT, 'data', 'auth-sessions.json');
-const VAPID_STORE = path.join(PROJECT_ROOT, 'data', 'vapid-keys.json');
-const PUSH_STORE = path.join(PROJECT_ROOT, 'data', 'push-subscriptions.json');
-const webpush = require('./lib/web-push');
 const AMT_STORE = path.join(PROJECT_ROOT, 'data', 'amt.json');
 const AMT_BASE = process.env.AMT_BASE_URL || 'https://agentmediatools.com';
 
@@ -74,59 +71,6 @@ function saveSessions() {
   const temporary = `${SESSION_STORE}.${process.pid}.tmp`;
   fs.writeFileSync(temporary, JSON.stringify([...sessions]), { mode: 0o600 });
   fs.renameSync(temporary, SESSION_STORE);
-}
-
-function loadOrCreateVapidKeys() {
-  try { return JSON.parse(fs.readFileSync(VAPID_STORE, 'utf8')); } catch { /* generate below */ }
-  const keys = webpush.generateVapidKeys();
-  fs.writeFileSync(VAPID_STORE, `${JSON.stringify(keys)}\n`, { mode: 0o600 });
-  return keys;
-}
-
-const vapidKeys = loadOrCreateVapidKeys();
-
-let pushSubscriptions = [];
-try { pushSubscriptions = JSON.parse(fs.readFileSync(PUSH_STORE, 'utf8')) || []; } catch { /* start empty */ }
-function savePushSubscriptions() {
-  fs.writeFileSync(PUSH_STORE, `${JSON.stringify(pushSubscriptions, null, 2)}\n`, { mode: 0o600 });
-}
-
-function validatePushSubscription(value) {
-  const subscription = value?.subscription || value;
-  if (typeof subscription?.endpoint !== 'string' || !/^https:\/\//.test(subscription.endpoint)) {
-    throw Object.assign(new Error('Push endpoint must be an https URL'), { status: 400 });
-  }
-  // The server POSTs to this endpoint later: refuse loop/private targets.
-  const { hostname } = new URL(subscription.endpoint);
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|\[::1\])/.test(hostname)) {
-    throw Object.assign(new Error('Push endpoint must not point at this machine'), { status: 400 });
-  }
-  const p256dh = Buffer.from(String(subscription.keys?.p256dh || ''), 'base64url');
-  const auth = Buffer.from(String(subscription.keys?.auth || ''), 'base64url');
-  if (p256dh.length !== 65 || auth.length < 16) {
-    throw Object.assign(new Error('Invalid push subscription keys'), { status: 400 });
-  }
-  return { endpoint: subscription.endpoint, keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } };
-}
-
-async function sendTurnCompletionPush(threadId) {
-  if (!pushSubscriptions.length) return;
-  const title = bridge.threadNames.get(threadId) || 'A turn finished';
-  const payload = JSON.stringify({ title: 'Codex finished', body: title, tag: threadId || 'codex-webui', url: '/' });
-  for (const subscription of [...pushSubscriptions]) {
-    try {
-      const status = await webpush.sendWebPush(subscription, payload, vapidKeys, { ttl: 3600 });
-      if (status === 404 || status === 410) {
-        pushSubscriptions = pushSubscriptions.filter((entry) => entry.endpoint !== subscription.endpoint);
-        savePushSubscriptions();
-        console.log(`push subscription expired (${status}), removed`);
-      } else if (status >= 400) {
-        console.warn(`push to ${new URL(subscription.endpoint).host} failed: ${status}`);
-      }
-    } catch (error) {
-      console.warn('web push failed:', error.message);
-    }
-  }
 }
 
 function loadSessions() {
@@ -389,7 +333,6 @@ class CodexBridge {
     this.serverRequests = new Map();
     this.activeThreads = new Map();
     this.recentEvents = [];
-    this.threadNames = new Map();
     this.ready = this.start();
   }
 
@@ -448,7 +391,6 @@ class CodexBridge {
       if (Array.isArray(message.result?.data)) {
         for (const thread of message.result.data) {
           if (!thread?.id) continue;
-          if (thread.name || thread.title) this.threadNames.set(thread.id, thread.name || thread.title);
           // thread/list statuses are authoritative for these rows: the bridge
           // misses events for turns that started before it connected.
           if (thread.status?.type === 'active' && !this.activeThreads.has(thread.id)) {
@@ -459,9 +401,6 @@ class CodexBridge {
         }
       }
       return;
-    }
-    if (message.method === 'turn/completed' && message.params?.threadId) {
-      sendTurnCompletionPush(message.params.threadId);
     }
     if (message.id !== undefined && message.method) {
       this.serverRequests.set(String(message.id), message);
@@ -757,47 +696,6 @@ async function api(req, res, pathname) {
     });
     return json(res, 201, result);
   }
-  if (pathname === '/api/push/key' && req.method === 'GET') {
-    return json(res, 200, { publicKey: vapidKeys.publicKey });
-  }
-  if (pathname === '/api/push/subscribe' && req.method === 'POST') {
-    const body = await readJson(req, 64 * 1024);
-    const subscription = validatePushSubscription(body);
-    pushSubscriptions = pushSubscriptions.filter((entry) => entry.endpoint !== subscription.endpoint);
-    pushSubscriptions.push({ ...subscription, createdAt: Date.now() });
-    savePushSubscriptions();
-    return json(res, 201, { ok: true, count: pushSubscriptions.length });
-  }
-  if (pathname === '/api/push/test' && req.method === 'POST') {
-    if (!pushSubscriptions.length) return json(res, 409, { error: 'No push subscription yet — enable notifications first' });
-    const results = [];
-    for (const subscription of [...pushSubscriptions]) {
-      try {
-        const status = await webpush.sendWebPush(subscription, JSON.stringify({
-          title: 'Codex WebUI',
-          body: 'Test notification — web push works',
-          tag: 'codex-webui-test',
-          url: '/',
-        }), vapidKeys, { ttl: 60 });
-        results.push({ host: new URL(subscription.endpoint).host, status });
-        if (status === 404 || status === 410) {
-          pushSubscriptions = pushSubscriptions.filter((entry) => entry.endpoint !== subscription.endpoint);
-          savePushSubscriptions();
-        }
-      } catch (error) {
-        results.push({ host: new URL(subscription.endpoint).host, status: 0, error: error.message });
-      }
-    }
-    return json(res, 200, { ok: results.every((entry) => entry.status === 201), results });
-  }
-  if (pathname === '/api/push/unsubscribe' && req.method === 'POST') {
-    const body = await readJson(req, 16 * 1024);
-    const endpoint = String(body.endpoint || '');
-    const before = pushSubscriptions.length;
-    pushSubscriptions = pushSubscriptions.filter((entry) => entry.endpoint !== endpoint);
-    if (pushSubscriptions.length !== before) savePushSubscriptions();
-    return json(res, 200, { ok: true });
-  }
   const threadMatch = pathname.match(/^\/api\/threads\/([^/]+)$/);
   if (threadMatch && req.method === 'GET') {
     const params = { threadId: decodeURIComponent(threadMatch[1]), includeTurns: true };
@@ -1067,7 +965,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`);
     if (!sameOrigin(req)) return json(res, 403, { error: 'Origin rejected' });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname);
-    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js', '/theme-init.js', '/favicon.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/sw.js']);
+    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js', '/theme-init.js', '/favicon.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
     if (!authenticated(req) && !publicAssets.has(url.pathname)) {
       res.writeHead(302, secureHeaders({ Location: '/login.html' }));
       return res.end();

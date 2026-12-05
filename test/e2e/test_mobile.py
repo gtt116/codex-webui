@@ -14,15 +14,34 @@ def main():
     try:
         browser.login()
         browser.open_main()
+        # Opening now refreshes the thread board; allow the slower CDP round-trip.
+        browser.ws.settimeout(30)
         assert browser.ev("getComputedStyle(document.getElementById('open-sidebar')).display") != 'none'
+        assert browser.ev("getComputedStyle(document.querySelector('.composer')).boxShadow") == 'none'
         print('viewport width:', browser.ev('window.innerWidth'), '| mobile layout: OK')
 
         def open_state():
             return browser.ev("document.getElementById('sidebar').classList.contains('open')")
 
+        browser.ev("""(() => {
+            window.__sidebarRefresh = [];
+            const realFetch = window.fetch.bind(window);
+            window.fetch = async (url, opts) => {
+                const target = String(url);
+                if (target === '/api/threads' || target === '/api/activity') {
+                    window.__sidebarRefresh.push(target);
+                }
+                return realFetch(url, opts);
+            };
+        })()""")
         browser.click('#open-sidebar')
         assert open_state() is True
-        print('1. tap hamburger -> sidebar open: PASS')
+        deadline = time.time() + 4
+        while time.time() < deadline and browser.ev('window.__sidebarRefresh.length') < 2:
+            time.sleep(0.1)
+        refreshed = browser.ev('window.__sidebarRefresh')
+        assert '/api/threads' in refreshed and '/api/activity' in refreshed, refreshed
+        print('1. tap hamburger opens and refreshes threads: PASS')
 
         browser.click('.workspace .empty-state, .workspace')
         assert open_state() is False

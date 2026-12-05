@@ -124,6 +124,14 @@ def main():
         # 3) the composer picker selects the project for a new thread
         assert browser.ev("!!document.getElementById('composer-workspace')"), 'composer workspace button missing'
         assert not browser.ev("document.getElementById('composer-workspace').classList.contains('hidden')"), 'composer picker hidden on a new thread'
+        metrics = browser.ev(r'''(() => {
+            const footer = document.querySelector('.composer-footer');
+            const send = document.querySelector('.send-button');
+            const button = document.getElementById('composer-workspace');
+            const available = footer.clientWidth - send.offsetWidth - 12;
+            return { button: button.offsetWidth, available };
+        })()''')
+        assert metrics['button'] / metrics['available'] >= 0.85, metrics
         browser.ev("document.getElementById('composer-workspace').click()")
         time.sleep(0.3)
         assert not browser.ev("document.getElementById('composer-workspace-popover').classList.contains('hidden')"), 'popover did not open'

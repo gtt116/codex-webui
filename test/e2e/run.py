@@ -15,7 +15,6 @@ SCENARIOS = [
     'test_project.py',
     'test_markdown.py',
     'test_running_state.py',
-    'test_push.py',
     'test_stop.py',
     'test_banner.py',
     'test_fleet_filter.py',

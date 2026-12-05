@@ -3,6 +3,7 @@
 silently while a turn runs, and steers into the running turn. Queue endpoints
 are fetch-mocked; no real messages are sent."""
 
+import json
 import os
 import sys
 import time
@@ -136,6 +137,26 @@ def main():
             assert label == 'please queue this', label
             assert browser.ev("!!document.querySelector('#message-queue .queued-steer:not([hidden])')"), 'steer button missing while running'
             print('3. submit-while-running queues silently, steer offered: PASS')
+
+            # 3a) queueing consumes the draft; a thread round-trip must not restore it
+            other = browser.ev(f"""(() => {{
+                const rows = [...document.querySelectorAll('#thread-list button.thread-item')];
+                return rows.find((row) => row.dataset.threadId !== {json.dumps(active_id)})?.dataset.threadId || null;
+            }})()""")
+            if other:
+                browser.ev(f"""(() => {{
+                    document.querySelector('#thread-list button.thread-item[data-thread-id="{other}"]').click();
+                }})()""")
+                time.sleep(1)
+                browser.ev(f"""(() => {{
+                    document.querySelector('#thread-list button.thread-item[data-thread-id="{active_id}"]').click();
+                }})()""")
+                deadline = time.time() + 4
+                while time.time() < deadline and browser.ev("document.getElementById('message').value") != '':
+                    time.sleep(0.1)
+                assert browser.ev("document.getElementById('message').value") == '', 'queued draft returned to the composer'
+                assert browser.ev("document.querySelector('#message-queue .queued-message span')?.textContent") == 'please queue this', 'queue row vanished'
+                print('3a. queued message survives a thread round-trip without restoring the draft: PASS')
 
             # 3b) steer the queued message into the running turn
             browser.ev("document.querySelector('#message-queue .queued-steer')?.click()")
