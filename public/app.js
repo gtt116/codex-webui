@@ -753,6 +753,12 @@ if ($('#composer-form')) {
     localStorage.setItem('codex-webui-activity-panel', open ? 'open' : 'closed');
   }
 
+  function setRunUi(running) {
+    $('#interrupt').classList.toggle('hidden', !running);
+    $('#running-banner').classList.toggle('hidden', !running);
+    $('.workspace').classList.toggle('is-running', running);
+  }
+
   function resetStopConfirm() {
     clearTimeout(state.stopArmTimer);
     state.stopArmTimer = null;
@@ -783,7 +789,7 @@ if ($('#composer-form')) {
       else state.activeThreadIds.delete(state.threadId);
     }
     updateRunStatus();
-    $('#interrupt').classList.toggle('hidden', !running);
+    setRunUi(running);
     if (!running) resetStopConfirm();
     $('.send-button').disabled = false;
     $('.workspace').classList.toggle('has-activity', state.activeThreadIds.size > 0);
@@ -1808,7 +1814,7 @@ if ($('#composer-form')) {
         const running = params.status?.type === 'active';
         state.running = running;
         state.awaitingTurn = running || state.awaitingTurn;
-        $('#interrupt').classList.toggle('hidden', !running);
+        setRunUi(running);
         $('.send-button').disabled = false;
         if (running) startResyncLoop();
         else {
