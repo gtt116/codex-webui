@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCENARIOS = [
     'test_mobile.py',
     'test_swipe.py',
+    'test_thread_switch.py',
     'test_stop.py',
     'test_banner.py',
     'test_fleet_filter.py',

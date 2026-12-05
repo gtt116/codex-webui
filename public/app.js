@@ -86,6 +86,8 @@ if ($('#composer-form')) {
     awaitingTurn: false,
     stopArmTimer: null,
     fleetFilter: null,
+    threadCache: new Map(),
+    openToken: 0,
     stopArmedAt: 0,
     optimisticUsers: [],
     sessionTokens: 0,
@@ -899,6 +901,7 @@ if ($('#composer-form')) {
     for (const thread of threads) {
       const button = document.createElement('button');
       button.className = `thread-item${thread.id === state.threadId ? ' active' : ''}`;
+      button.dataset.threadId = thread.id;
       const row = document.createElement('div');
       row.className = 'item-row';
       const title = document.createElement('strong');
@@ -1412,6 +1415,7 @@ if ($('#composer-form')) {
     try {
       const result = await request(`/api/threads/${encodeURIComponent(state.threadId)}`);
       const thread = result.thread || result;
+      cacheThread(state.threadId, thread);
       const nextFp = historyFingerprint(thread);
       const liveText = state.streamingNode ? state.streamingNode.textContent : '';
       const diskAheadOfUi = nextFp !== state.historyFingerprint;
@@ -1553,32 +1557,71 @@ if ($('#composer-form')) {
     flushMessageQueue();
   }
 
+  function cacheThread(id, thread) {
+    state.threadCache.delete(id);
+    state.threadCache.set(id, { thread, at: Date.now() });
+    while (state.threadCache.size > 10) state.threadCache.delete(state.threadCache.keys().next().value);
+  }
+
+  function setActiveThreadItem(id) {
+    $$('.thread-item').forEach((button) => button.classList.toggle('active', button.dataset.threadId === id));
+  }
+
+  function applyThread(thread, id) {
+    state.threadId = thread.id || id;
+    renderMessageQueue();
+    localStorage.setItem('codex-webui-active-thread', state.threadId);
+    state.optimisticUsers = [];
+    state.pendingAssistantText = '';
+    resetSessionUsage();
+    state.cwd = thread.cwd || state.cwd;
+    $('#thread-title').textContent = threadTitle(thread);
+    $('#thread-path').textContent = state.cwd || 'Local workspace';
+    $('#active-workspace').textContent = state.cwd || '';
+    if ($('#pref-system-prompt')) $('#pref-system-prompt').value = workspaceSystemPrompt();
+    renderHistory(thread);
+    renderActivityHistory(thread);
+    syncThreadStatus(thread);
+    const activeTurn = [...(thread.turns || [])].reverse().find((turn) => turn.status === 'inProgress');
+    state.turnId = activeTurn?.id || null;
+    setRunning(thread.status?.type === 'active' || Boolean(activeTurn));
+    renderThreads();
+    restoreDraft();
+  }
+
   async function openThread(id) {
+    resetPlan();
+    const token = (state.openToken += 1);
+    const summary = state.threads.find((t) => t.id === id);
+    const previousTitle = $('#thread-title').textContent;
+    const previousPath = $('#thread-path').textContent;
+    // Instant feedback: close the drawer and switch the header from the list
+    // summary while the (potentially 1 MB+) thread payload is still loading.
+    $('#sidebar').classList.remove('open');
+    if (summary) {
+      $('#thread-title').textContent = threadTitle(summary);
+      $('#thread-path').textContent = summary.cwd || state.cwd || 'Local workspace';
+    }
+    setActiveThreadItem(id);
+    const cached = state.threadCache.get(id);
+    if (cached) {
+      cacheThread(id, cached.thread); // LRU touch
+      applyThread(cached.thread, id);
+      // Reconcile in the background: re-renders only if the disk history changed.
+      resyncThread();
+      return;
+    }
     try {
-      resetPlan();
       const result = await request(`/api/threads/${encodeURIComponent(id)}`);
+      if (state.openToken !== token) return; // a newer click superseded this load
       const thread = result.thread || result;
-      state.threadId = thread.id || id;
-      renderMessageQueue();
-      localStorage.setItem('codex-webui-active-thread', state.threadId);
-      state.optimisticUsers = [];
-      state.pendingAssistantText = '';
-      resetSessionUsage();
-      state.cwd = thread.cwd || state.cwd;
-      $('#thread-title').textContent = threadTitle(thread);
-      $('#thread-path').textContent = state.cwd || 'Local workspace';
-      $('#active-workspace').textContent = state.cwd || '';
-      if ($('#pref-system-prompt')) $('#pref-system-prompt').value = workspaceSystemPrompt();
-      renderHistory(thread);
-      renderActivityHistory(thread);
-      syncThreadStatus(thread);
-      const activeTurn = [...(thread.turns || [])].reverse().find((turn) => turn.status === 'inProgress');
-      state.turnId = activeTurn?.id || null;
-      setRunning(thread.status?.type === 'active' || Boolean(activeTurn));
-      renderThreads();
-      restoreDraft();
-      $('#sidebar').classList.remove('open');
+      cacheThread(id, thread);
+      applyThread(thread, id);
     } catch (error) {
+      if (state.openToken !== token) return;
+      $('#thread-title').textContent = previousTitle;
+      $('#thread-path').textContent = previousPath;
+      setActiveThreadItem(state.threadId);
       toast(error.message, 'error');
     }
   }
