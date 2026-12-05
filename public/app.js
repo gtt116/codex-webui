@@ -1211,7 +1211,65 @@ if ($('#composer-form')) {
     if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
   }
 
-  function isBlockStart(line) {
+  function splitTableRow(line) {
+    let value = String(line || '').trim();
+    if (value.startsWith('|')) value = value.slice(1);
+    if (value.endsWith('|') && !value.endsWith('\\|')) value = value.slice(0, -1);
+    return value.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+  }
+
+  function isTableRow(line) {
+    const value = String(line || '').trim();
+    return value.includes('|') && value.replace(/\|/g, '').trim().length > 0;
+  }
+
+  function isTableDelimiter(line) {
+    const cells = splitTableRow(line);
+    return cells.length > 0
+      && cells.every((cell) => /^:?-+:?$/.test(cell))
+      && cells.some((cell) => cell.includes('-'));
+  }
+
+  function tableAlignment(cell) {
+    const value = cell.trim();
+    if (value.startsWith(':') && value.endsWith(':')) return 'center';
+    if (value.endsWith(':')) return 'right';
+    return 'left';
+  }
+
+  function buildMarkdownTable(headerLine, delimiterLine, rowLines) {
+    const aligns = splitTableRow(delimiterLine).map(tableAlignment);
+    const wrap = document.createElement('div');
+    wrap.className = 'md-table-wrap';
+    const table = document.createElement('table');
+    table.className = 'md-table';
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    splitTableRow(headerLine).forEach((cell, index) => {
+      const th = document.createElement('th');
+      th.style.textAlign = aligns[index] || 'left';
+      appendInlineMarkdown(th, cell);
+      headRow.append(th);
+    });
+    thead.append(headRow);
+    const tbody = document.createElement('tbody');
+    for (const rowLine of rowLines) {
+      const row = document.createElement('tr');
+      splitTableRow(rowLine).forEach((cell, index) => {
+        const td = document.createElement('td');
+        td.style.textAlign = aligns[index] || 'left';
+        appendInlineMarkdown(td, cell);
+        row.append(td);
+      });
+      tbody.append(row);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    return wrap;
+  }
+
+  function isBlockStart(line, nextLine) {
+    if (nextLine !== undefined && isTableRow(line) && isTableDelimiter(nextLine)) return true;
     return /^(#{1,3}\s|```|~~~|[-*+]\s+|\d+\.\s+|>\s?|---+\s*$|\*\*\*+\s*$)/.test(line);
   }
 
@@ -1268,8 +1326,20 @@ if ($('#composer-form')) {
         container.append(list);
         continue;
       }
+      if (isTableRow(line) && i + 1 < lines.length && isTableDelimiter(lines[i + 1])) {
+        const headerLine = line;
+        const delimiterLine = lines[i + 1];
+        i += 2;
+        const rowLines = [];
+        while (i < lines.length && !/^\s*$/.test(lines[i]) && isTableRow(lines[i])) {
+          rowLines.push(lines[i]);
+          i += 1;
+        }
+        container.append(buildMarkdownTable(headerLine, delimiterLine, rowLines));
+        continue;
+      }
       const paraLines = [];
-      while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i])) {
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i], lines[i + 1])) {
         paraLines.push(lines[i]);
         i += 1;
       }

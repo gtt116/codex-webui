@@ -462,6 +462,11 @@ select {
 .message-body > .md-h2 { font-size: 1.16em; }
 .message-body > .md-h3 { font-size: 1.05em; color: var(--text); font-weight: 650; }
 .message-body > .md-list { margin: .35em 0 .85em; padding-left: 1.3em; }
+.md-table-wrap { max-width: 100%; margin: .6em 0; overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px; }
+.md-table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.md-table th, .md-table td { padding: 7px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.md-table th { color: var(--text-2); background: var(--panel-2); font-weight: 650; white-space: nowrap; }
+.md-table tbody tr:last-child td { border-bottom: 0; }
 .message-body > .md-list li { margin: .32em 0; padding-left: .15em; }
 .message-body > blockquote {
   margin: .55em 0 .9em; padding: .15em 0 .15em .95em;

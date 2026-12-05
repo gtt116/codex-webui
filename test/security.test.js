@@ -261,6 +261,16 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(app, /`c:\$\{cwd\}`/);
 });
 
+test('markdown renders GFM tables with alignment and escaped pipes', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  assert.match(app, /function buildMarkdownTable/);
+  assert.match(app, /function isTableDelimiter/);
+  assert.match(app, /function splitTableRow/);
+  assert.match(app, /\(\?<\!\\\\\)\\\|/); // cells split on unescaped pipes only
+  assert.match(app, /md-table-wrap/);
+  assert.match(css, /\.md-table-wrap/);
+});
+
 test('slash command menu covers the CLI catalog and supports keyboard selection', () => {
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   assert.match(html, /id="command-menu"/);

@@ -13,6 +13,7 @@ SCENARIOS = [
     'test_thread_switch.py',
     'test_queue.py',
     'test_project.py',
+    'test_markdown.py',
     'test_stop.py',
     'test_banner.py',
     'test_fleet_filter.py',
