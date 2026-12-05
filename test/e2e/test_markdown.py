@@ -9,7 +9,15 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import Browser
 
-MARKDOWN = """Intro paragraph before the table.
+MARKDOWN = """Intro paragraph before the Mermaid diagram.
+
+```mermaid
+flowchart TD
+    Start --> Mermaid
+    Mermaid --> Rendered
+```
+
+Then a table.
 
 | 方法 | QPS | 延迟 |
 | :--- | ---: | :---: |
@@ -97,6 +105,36 @@ def main():
         assert table['paragraphs'] >= 2, 'surrounding paragraphs missing'
         assert not table['rawPipes'], 'table lines leaked into a paragraph'
         print('1. GFM table renders: headers, alignment, inline markdown, escaped pipes: PASS')
+
+        deadline = time.time() + 10
+        while time.time() < deadline and not browser.ev("!!document.querySelector('.md-mermaid > svg')"):
+            time.sleep(0.1)
+        diagram = browser.ev(r"""(() => {
+            const wrap = document.querySelector('.md-mermaid');
+            const svg = wrap?.querySelector('svg');
+            if (!svg) return null;
+            const style = svg.querySelector('style');
+            return {
+                role: svg.getAttribute('aria-roledescription'),
+                nodes: svg.querySelectorAll('.node').length,
+                styleRules: style?.sheet?.cssRules?.length || 0,
+                inlineMaxWidth: svg.style.maxWidth,
+                scripts: svg.querySelectorAll('script').length,
+                eventAttributes: [...svg.querySelectorAll('*')].some((node) => [...node.attributes].some((attr) => attr.name.toLowerCase().startsWith('on'))),
+                unsafeLinks: [...svg.querySelectorAll('*')].some((node) => ['javascript:', 'javascript'].includes(String(node.getAttribute('href') || node.getAttribute('xlink:href') || '').trim().toLowerCase())),
+                failed: Boolean(wrap.querySelector('.md-mermaid-error, .md-code-block')),
+            };
+        })()""")
+        assert diagram, 'Mermaid diagram did not render'
+        assert diagram['role'] == 'flowchart-v2', diagram
+        assert diagram['nodes'] >= 2, diagram
+        assert diagram['styleRules'] > 0, diagram
+        assert diagram['inlineMaxWidth'], diagram
+        assert not diagram['scripts'], diagram
+        assert not diagram['eventAttributes'], diagram
+        assert not diagram['unsafeLinks'], diagram
+        assert not diagram['failed'], diagram
+        print('2. Mermaid fenced code renders as a styled, sanitized SVG: PASS')
         print('ALL PASS')
         return 0
     finally:

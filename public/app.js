@@ -1085,6 +1085,9 @@ if ($('#composer-form')) {
 
   const IMAGE_MARKDOWN = /!\[([^\]]*)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\)/g;
   const CODE_FENCE = /```([\w+-]*)\n([\s\S]*?)```/g;
+  const MERMAID_MODULE = '/vendor/mermaid/mermaid.esm.min.mjs';
+  let mermaidModulePromise = null;
+  let mermaidSequence = 0;
 
   function localImageUrl(value) {
     if (typeof value !== 'string') return null;
@@ -1141,6 +1144,96 @@ if ($('#composer-form')) {
     pre.textContent = String(code || '').replace(/\n$/, '');
     wrap.append(pre);
     container.append(wrap);
+  }
+
+  function loadMermaid() {
+    if (!mermaidModulePromise) {
+      mermaidModulePromise = import(MERMAID_MODULE)
+        .then(({ default: mermaid }) => {
+          if (!mermaid?.render) throw new Error('Mermaid renderer unavailable');
+          return mermaid;
+        })
+        .catch((error) => {
+          mermaidModulePromise = null;
+          throw error;
+        });
+    }
+    return mermaidModulePromise;
+  }
+
+  function sanitizeMermaidStyle(value) {
+    return String(value || '')
+      .replace(/@import[^;]+;?/gi, '')
+      .replace(/url\(\s*(['"]?)(?:https?:)?\/\/[^)]*\1?\s*\)/gi, 'url(#)');
+  }
+
+  function sanitizeMermaidSvg(svg) {
+    svg.querySelectorAll('script, iframe, frame, object, embed, link, meta, base, form, input, button, textarea, select')
+      .forEach((node) => node.remove());
+    svg.querySelectorAll('style').forEach((style) => {
+      style.textContent = sanitizeMermaidStyle(style.textContent);
+    });
+    svg.querySelectorAll('*').forEach((node) => {
+      for (const attribute of [...node.attributes]) {
+        const name = attribute.name.toLowerCase();
+        const value = attribute.value.trim();
+        if (name.startsWith('on')) {
+          node.removeAttribute(attribute.name);
+        } else if (name === 'style') {
+          attribute.value = sanitizeMermaidStyle(value);
+        } else if (name === 'href' || name === 'xlink:href') {
+          if (value && !value.startsWith('#') && !safeHref(value)) node.removeAttribute(attribute.name);
+        } else if (name === 'src' && !value.startsWith('data:image/')) {
+          node.removeAttribute(attribute.name);
+        }
+      }
+      if (node.nodeName.toLowerCase() === 'a') {
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+  }
+
+  async function renderMermaidDiagram(wrap, code) {
+    try {
+      const mermaid = await loadMermaid();
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        theme: document.body.dataset.theme === 'light' ? 'default' : 'dark',
+      });
+      mermaidSequence += 1;
+      const { svg, bindFunctions } = await mermaid.render(`codex-mermaid-${mermaidSequence}`, String(code || '').trim());
+      if (!wrap.isConnected) return;
+      const parsed = new DOMParser().parseFromString(String(svg || ''), 'image/svg+xml');
+      if (parsed.querySelector('parsererror') || parsed.documentElement?.nodeName.toLowerCase() !== 'svg') {
+        throw new Error('Mermaid returned invalid SVG');
+      }
+      const node = parsed.documentElement;
+      sanitizeMermaidSvg(node);
+      wrap.replaceChildren(node);
+      bindFunctions?.(node);
+      if (state.followOutput) scrollToLatest();
+    } catch (error) {
+      if (!wrap.isConnected) return;
+      const failure = document.createElement('div');
+      failure.className = 'md-mermaid-error';
+      failure.textContent = `Mermaid render failed: ${error.message}`;
+      wrap.replaceChildren(failure);
+      appendCodeBlock(wrap, 'mermaid', code);
+    }
+  }
+
+  function appendMermaidDiagram(container, code) {
+    const wrap = document.createElement('div');
+    wrap.className = 'md-mermaid';
+    const status = document.createElement('div');
+    status.className = 'md-mermaid-status';
+    status.textContent = 'Rendering diagram…';
+    wrap.append(status);
+    container.append(wrap);
+    renderMermaidDiagram(wrap, code);
   }
 
   function appendInlineMarkdown(parent, text) {
@@ -1346,7 +1439,8 @@ if ($('#composer-form')) {
 
     for (const segment of segments) {
       if (segment.type === 'code') {
-        appendCodeBlock(body, segment.lang, segment.value);
+        if (String(segment.lang || '').toLowerCase() === 'mermaid') appendMermaidDiagram(body, segment.value);
+        else appendCodeBlock(body, segment.lang, segment.value);
         continue;
       }
       renderMarkdownBlocks(body, segment.value);

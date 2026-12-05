@@ -486,6 +486,13 @@ select {
   font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
 }
 .message-body .md-code-block pre { border: 0; border-radius: 0; }
+.md-mermaid {
+  margin: .7em 0 1em; padding: 10px; overflow-x: auto;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--code-bg);
+}
+.md-mermaid > svg { display: block; width: 100%; max-width: 100%; height: auto; margin: 0 auto; }
+.md-mermaid-status { padding: 12px 0; color: var(--muted); font-size: 11px; }
+.md-mermaid-error { margin: 0 0 8px; color: var(--danger-text); font-size: 11px; }
 .message.user .message-body {
   padding: 11px 14px; border-radius: 14px 14px 14px 6px;
   background: var(--quote-bg); border: 1px solid var(--quote-border);

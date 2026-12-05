@@ -279,6 +279,22 @@ test('markdown renders GFM tables with alignment and escaped pipes', () => {
   assert.match(css, /\.md-table-wrap/);
 });
 
+test('Mermaid diagrams render locally and are sanitized', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  const mermaid = fs.readFileSync(path.join(root, 'public/vendor/mermaid/mermaid.esm.min.mjs'), 'utf8');
+  assert.match(app, /MERMAID_MODULE = '\/vendor\/mermaid\/mermaid\.esm\.min\.mjs'/);
+  assert.match(app, /securityLevel: 'strict'/);
+  assert.match(app, /suppressErrorRendering: true/);
+  assert.match(app, /function sanitizeMermaidSvg/);
+  assert.match(app, /function appendMermaidDiagram/);
+  assert.doesNotMatch(app, /innerHTML\s*=/);
+  assert.match(css, /\.md-mermaid/);
+  assert.match(server, /'\.mjs': 'text\/javascript; charset=utf-8'/);
+  assert.match(server, /style-src 'self' 'unsafe-inline'/);
+  assert.match(mermaid, /mermaid/i);
+  assert.ok(fs.existsSync(path.join(root, 'public/vendor/mermaid/LICENSE')));
+});
+
 test('the status pill tracks this chat, not the whole fleet', () => {
   // Background threads keep text but must not keep the dot green.
   assert.match(app, /The dot tracks THIS chat/);
