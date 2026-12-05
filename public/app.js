@@ -2089,8 +2089,15 @@ if ($('#composer-form')) {
   });
   $('#new-thread').addEventListener('click', newThread);
   $('#refresh-threads').addEventListener('click', loadThreads);
-  $('#open-sidebar').addEventListener('click', () => $('#sidebar').classList.add('open'));
+  $('#open-sidebar').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
   $('#close-sidebar').addEventListener('click', () => $('#sidebar').classList.remove('open'));
+  document.addEventListener('click', (event) => {
+    const sidebar = $('#sidebar');
+    if (!sidebar.classList.contains('open')) return;
+    // The open button handles its own toggle; every other tap outside closes the drawer.
+    if (sidebar.contains(event.target) || event.target.closest?.('#open-sidebar')) return;
+    sidebar.classList.remove('open');
+  });
   $('#session-search')?.addEventListener('input', () => renderThreads());
   $('#copy-last')?.addEventListener('click', copyLastAssistant);
   $('#export-thread')?.addEventListener('click', exportThreadMarkdown);
