@@ -240,7 +240,10 @@ test('sending while running queues silently via the Codex server queue', () => {
   // And an in-flight resync: a stale reply re-armed running on New Thread.
   assert.match(app, /state\.threadId !== threadId\) return;/);
   // Queued items carry user content only, so steering stays clean.
-  assert.doesNotMatch(app, /systemPrompt: workspaceSystemPrompt\(\),\s*\n\s*amtToolsEnabled/);
+  // (Direct sends keep system prompts; scope the check to queueSubmission.)
+  const queueFn = app.slice(app.indexOf('async function queueSubmission'), app.indexOf('async function migrateLegacyQueue'));
+  assert.ok(queueFn.includes('queue'), 'queueSubmission source not found');
+  assert.doesNotMatch(queueFn, /systemPrompt|amtToolsEnabled/);
   // The app-server drains the queue itself when a turn completes.
   assert.doesNotMatch(app, /setTimeout\(\(\) => sendMessage\(next/);
 });
