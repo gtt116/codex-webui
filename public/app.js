@@ -2098,6 +2098,26 @@ if ($('#composer-form')) {
     if (sidebar.contains(event.target) || event.target.closest?.('#open-sidebar')) return;
     sidebar.classList.remove('open');
   });
+  // Left-edge swipe opens the drawer, like native mobile apps.
+  const mobileLayout = window.matchMedia('(max-width: 760px)');
+  let edgeSwipe = null;
+  document.addEventListener('touchstart', (event) => {
+    edgeSwipe = null;
+    if (event.touches.length !== 1 || !mobileLayout.matches) return;
+    const touch = event.touches[0];
+    if (touch.clientX <= 32) edgeSwipe = { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!edgeSwipe || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - edgeSwipe.x;
+    const dy = touch.clientY - edgeSwipe.y;
+    // Horizontal-dominant swipe: vertical drags (scrolling) must not trigger.
+    if (dx > 48 && Math.abs(dx) > Math.abs(dy) * 2) {
+      edgeSwipe = null;
+      $('#sidebar').classList.add('open');
+    }
+  }, { passive: true });
   $('#session-search')?.addEventListener('input', () => renderThreads());
   $('#copy-last')?.addEventListener('click', copyLastAssistant);
   $('#export-thread')?.addEventListener('click', exportThreadMarkdown);
