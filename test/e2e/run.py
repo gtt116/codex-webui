@@ -14,11 +14,18 @@ SCENARIOS = [
     'test_banner.py',
     'test_fleet_filter.py',
 ]
+# Scenarios that send real messages through the live daemon.
+DAEMON_SCENARIOS = {'test_stop.py', 'test_banner.py', 'test_fleet_filter.py'}
 
 
 def main():
+    ui_only = bool(os.environ.get('E2E_UI_ONLY'))
+    selected = [n for n in SCENARIOS if not (ui_only and n in DAEMON_SCENARIOS)]
+    if ui_only:
+        skipped = sorted(DAEMON_SCENARIOS)
+        print(f'E2E_UI_ONLY=1: skipping real-turn scenarios: {", ".join(skipped)}\n', flush=True)
     failures = []
-    for name in SCENARIOS:
+    for name in selected:
         print(f'=== {name} ===', flush=True)
         started = time.time()
         code = subprocess.call([sys.executable, os.path.join(HERE, name)])
@@ -28,7 +35,8 @@ def main():
     if failures:
         print(f'{len(failures)} scenario(s) failed: {", ".join(failures)}')
         return 1
-    print(f'ALL {len(SCENARIOS)} SCENARIOS PASS')
+    suffix = ' (UI only)' if ui_only else ''
+    print(f'ALL {len(selected)} SCENARIOS PASS{suffix}')
     return 0
 
 

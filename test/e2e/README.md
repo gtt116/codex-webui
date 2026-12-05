@@ -24,7 +24,9 @@ python3 test/e2e/run.py     # same
 python3 test/e2e/test_swipe.py   # one scenario
 ```
 
-Environment overrides: `WEBUI_URL`, `WEBUI_PASSWORD_FILE`, `CHROME_BIN`.
+Environment overrides: `WEBUI_URL`, `WEBUI_PASSWORD_FILE`, `CHROME_BIN`,
+`E2E_UI_ONLY=1` (skip the three scenarios that start real daemon turns and
+burn tokens; keeps the pure UI scenarios).
 
 CI only runs the unit tests (`npm test`); these e2e tests are for the dev box
 because they need the live daemon and credentials.
