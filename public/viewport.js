@@ -13,16 +13,39 @@
     style.setProperty('--app-top', top + 'px');
     style.setProperty('--app-left', left + 'px');
   }
-  // Webviews ignore touch-action for double-tap zoom, so swallow the second
-  // tap of a double tap unless it lands on something meant to be tapped twice.
+  // iOS Safari ignores user-scalable/maximum-scale and does not apply
+  // touch-action to double-tap zoom, so block both gestures ourselves.
+  var TAP_WINDOW = 350;
+  var TAP_SLOP = 40;
   var lastTap = 0;
-  document.addEventListener('touchend', function (event) {
+  var lastX = 0;
+  var lastY = 0;
+
+  function isInteractive(el) {
+    return !!(el && el.closest && el.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable="true"]'));
+  }
+
+  document.addEventListener('touchstart', function (event) {
+    if (event.touches.length > 1) {
+      event.preventDefault();
+      return;
+    }
+    var touch = event.touches[0];
     var now = Date.now();
-    var el = event.target;
-    var interactive = el && el.closest && el.closest('button, a, input, textarea, select, label, [role="button"]');
-    if (!interactive && now - lastTap < 320) event.preventDefault();
+    var near = Math.abs(touch.clientX - lastX) < TAP_SLOP && Math.abs(touch.clientY - lastY) < TAP_SLOP;
+    if (!isInteractive(event.target) && near && now - lastTap < TAP_WINDOW) {
+      event.preventDefault();
+      lastTap = 0;
+      return;
+    }
     lastTap = now;
-  }, { passive: false });
+    lastX = touch.clientX;
+    lastY = touch.clientY;
+  }, { passive: false, capture: true });
+
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (name) {
+    document.addEventListener(name, function (event) { event.preventDefault(); }, { passive: false });
+  });
 
   sync();
   window.addEventListener('resize', sync);
