@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import Browser
+from lib import Browser, WEBUI_URL
 
 MOCK = r"""(() => {
   window.__projectMock = { calls: [], project: null };
@@ -95,7 +95,18 @@ def main():
         })()""")
         time.sleep(0.4)
         assert browser.ev("document.getElementById('workspace-search').value") == 'webui-probe'
-        print('2a. fuzzy folder search and selection: PASS')
+
+        # 2a2) the choice is remembered across a reload (not reset to the root)
+        browser.goto(WEBUI_URL + '/', 3)
+        deadline = time.time() + 6
+        while time.time() < deadline and not browser.ev("document.getElementById('workspace-search').value"):
+            time.sleep(0.2)
+        assert browser.ev("document.getElementById('workspace-search').value") == 'webui-probe', 'choice not remembered'
+        browser.ev("document.getElementById('new-thread').click()")
+        time.sleep(0.4)
+        assert browser.ev("document.getElementById('thread-path').textContent") == '/disk1/webui-probe', 'new thread did not use the choice'
+        print('2a. fuzzy search, selection remembered across reload: PASS')
+        browser.ev(MOCK)
 
         # 2b) create a project from the selected folder (mocked server)
         browser.ev("window.prompt = () => 'e2e-project';")

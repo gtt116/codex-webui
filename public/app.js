@@ -105,6 +105,7 @@ if ($('#composer-form')) {
   };
 
   const PREFS_KEY = 'codex-webui-prefs-v1';
+  const WORKSPACE_CHOICE_KEY = 'codex-webui-workspace-choice-v1';
   const DEFAULT_PREFS = {
     systemPrompt: '',
     systemPromptByWorkspace: {},
@@ -1836,7 +1837,8 @@ if ($('#composer-form')) {
     $('#empty-state').classList.remove('hidden');
     $('#thread-title').textContent = 'New thread';
     closeComposerWorkspacePopover();
-    updateComposerWorkspace();
+    // An opened thread overwrites state.cwd; a new thread belongs to the picker.
+    setWorkspaceChoice(state.workspaceChoice, { persist: false });
     $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
     $('#active-workspace').textContent = state.cwd || '';
     renderThreads();
@@ -2265,7 +2267,7 @@ if ($('#composer-form')) {
     return matched === target.length ? 3 : -1;
   }
 
-  function setWorkspaceChoice(entry) {
+  function setWorkspaceChoice(entry, { persist = true } = {}) {
     state.workspaceChoice = entry || null;
     state.cwd = entry?.path || '';
     const input = $('#workspace-search');
@@ -2273,6 +2275,20 @@ if ($('#composer-form')) {
     $('#active-workspace').textContent = state.cwd;
     $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
     updateComposerWorkspace();
+    if (persist) {
+      try { localStorage.setItem(WORKSPACE_CHOICE_KEY, JSON.stringify(entry || null)); } catch { /* ignore */ }
+    }
+  }
+
+  function restoreWorkspaceChoice() {
+    // New threads should start where the user last worked, not at the root.
+    try {
+      const saved = JSON.parse(localStorage.getItem(WORKSPACE_CHOICE_KEY) || 'null');
+      if (!saved?.path) return null;
+      const entry = workspaceEntries().find((item) => item.path === saved.path
+        && (item.projectId || null) === (saved.projectId || null));
+      return entry || null;
+    } catch { return null; }
   }
 
   function updateComposerWorkspace() {
@@ -2355,9 +2371,13 @@ if ($('#composer-form')) {
         const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
       state.workspaces = workspaces.workspaces || [];
       await loadProjects();
-      const preferred = state.workspaces.find((workspace) => workspace.name === 'media-tool') || state.workspaces[0];
-      if (preferred) setWorkspaceChoice({ path: preferred.path, name: preferred.name });
-      else setWorkspaceChoice(workspaceEntries()[0] || null);
+      const saved = restoreWorkspaceChoice();
+      if (saved) setWorkspaceChoice(saved);
+      else {
+        const preferred = state.workspaces.find((workspace) => workspace.name === 'media-tool') || state.workspaces[0];
+        if (preferred) setWorkspaceChoice({ path: preferred.path, name: preferred.name, kind: 'folder' });
+        else setWorkspaceChoice(workspaceEntries()[0] || null);
+      }
       connectEvents();
       request('/api/status').then(() => setConnected(true)).catch(() => {});
       await loadThreads();
@@ -2564,6 +2584,12 @@ if ($('#composer-form')) {
         hideWorkspaceResults();
         workspaceInput.value = state.workspaceChoice?.name || '';
       }, 150);
+    });
+    document.addEventListener('click', (event) => {
+      const combobox = event.target.closest?.('.workspace-combobox');
+      if (combobox || document.activeElement === workspaceInput) return;
+      hideWorkspaceResults();
+      workspaceInput.value = state.workspaceChoice?.name || '';
     });
   }
   $('#save-project')?.addEventListener('click', async () => {

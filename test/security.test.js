@@ -258,6 +258,8 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(html, /id="composer-workspace"/);
   assert.match(html, /id="composer-workspace-popover"/);
   assert.match(app, /function updateComposerWorkspace/);
+  assert.match(app, /WORKSPACE_CHOICE_KEY/);
+  assert.match(app, /function restoreWorkspaceChoice/);
   assert.match(html, /id="save-project"/);
   // The fallback grouping key uses cwd when a thread has no project.
   assert.match(app, /`c:\$\{cwd\}`/);
