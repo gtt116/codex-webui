@@ -1099,6 +1099,11 @@ if ($('#composer-form')) {
     image.src = url;
     image.alt = alt || 'Generated image';
     image.loading = 'lazy';
+    image.addEventListener('load', () => {
+      // Layout settles after the image decodes; re-anchor only while
+      // following output so reading history is never yanked.
+      if (state.followOutput) scrollToLatest();
+    }, { once: true });
     image.addEventListener('error', () => {
       link.replaceWith(document.createTextNode(`[Image unavailable: ${alt || 'image'}]`));
     }, { once: true });

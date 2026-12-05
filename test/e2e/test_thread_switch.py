@@ -22,6 +22,27 @@ def conversation_ready(browser):
     return browser.ev("document.getElementById('conversation').children.length > 0")
 
 
+def wait_at_bottom(browser, timeout=2.5):
+    """Images settle after the first scroll; poll while the app re-anchors."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if browser.ev("""(() => {
+            const c = document.getElementById('conversation');
+            return c.scrollHeight - c.scrollTop - c.clientHeight < 50;
+        })()"""):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def click_row(browser, idx):
+    browser.ev(f'window.__row = {idx}')
+    browser.ev("""(() => {
+        const items = [...document.querySelectorAll('#thread-list button.thread-item')];
+        items[window.__row].click();
+    })()""")
+
+
 def main():
     browser = Browser()
     try:
@@ -29,8 +50,14 @@ def main():
         browser.open_main()
         titles = item_titles(browser)
         assert len(titles) >= 3, f'need threads to switch between, got {len(titles)}'
-        # items[0] is auto-resumed (and cached) on page load; use uncached rows
-        first, second = titles[1], titles[2]
+        # The auto-resumed (active) thread is cached wherever it sits in the
+        # list; idle rows are guaranteed uncached so the loading state shows.
+        idle = [i for i, is_idle in enumerate(browser.ev(
+            "(() => [...document.querySelectorAll('#thread-list button.thread-item')]"
+            ".map((n) => !n.querySelector('.thread-activity')))()")) if is_idle]
+        assert len(idle) >= 2, 'need two idle threads'
+        first_idx, second_idx = idle[0], idle[1]
+        first, second = titles[first_idx], titles[second_idx]
         print(f'0. {len(titles)} threads available: PASS')
 
         # 1) first open (uncached): drawer closes and the header switches
@@ -39,19 +66,18 @@ def main():
         browser.click('#open-sidebar')
         time.sleep(0.2)
         assert browser.ev("document.getElementById('sidebar').classList.contains('open')")
+        browser.ev(f'window.__row = {first_idx}')
         browser.ev(r"""(() => {
-            // deterministic: delay the first thread/read so the loading state is observable
+            // deterministic: delay every thread/read so the loading state is observable
             const realFetch = window.fetch.bind(window);
             window.fetch = (url, opts) => {
-                // delay every uncached thread/read: background reconciles race
-                // the click and could otherwise consume the one-shot delay.
                 if (String(url).match(/\/api\/threads\/[^/]+$/)) {
                     return new Promise((res) => setTimeout(() => res(realFetch(url, opts)), 700));
                 }
                 return realFetch(url, opts);
             };
             const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[1].click();
+            items[window.__row].click();
         })()""")
         time.sleep(0.1)
         assert not browser.ev("document.getElementById('sidebar').classList.contains('open')"), 'drawer stayed open'
@@ -70,10 +96,7 @@ def main():
         #    at the latest output instead of inheriting the old scroll offset.
         browser.ev("document.getElementById('conversation').scrollTop = 0")
         browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
-        browser.ev("""(() => {
-            const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[2].click();
-        })()""")
+        click_row(browser, second_idx)
         deadline = time.time() + 5
         while time.time() < deadline and topbar(browser) != second:
             time.sleep(0.05)
@@ -81,11 +104,7 @@ def main():
         deadline = time.time() + 5
         while time.time() < deadline and browser.ev("document.getElementById('thread-loading').classList.contains('hidden')") is False:
             time.sleep(0.05)
-        at_bottom = browser.ev("""(() => {
-            const c = document.getElementById('conversation');
-            return c.scrollHeight - c.scrollTop - c.clientHeight < 50;
-        })()""")
-        assert at_bottom, 'switched thread did not land at the latest output'
+        assert wait_at_bottom(browser), 'switched thread did not land at the latest output'
         print('2. second thread opened, lands at latest output: PASS')
 
         # 2b) same check on the cached reopen path
@@ -95,10 +114,7 @@ def main():
         # 3) reopen the first thread: cache hit renders synchronously —
         #    title AND conversation content within 100ms, no 1s fetch stall.
         t0 = time.time()
-        browser.ev("""(() => {
-            const items = [...document.querySelectorAll('#thread-list button.thread-item')];
-            items[1].click();
-        })()""")
+        click_row(browser, first_idx)
         time.sleep(0.1)
         elapsed = (time.time() - t0) * 1000
         assert topbar(browser) == first, topbar(browser)
@@ -106,11 +122,7 @@ def main():
         assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill shown on cache hit'
         assert not browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'dimmed on cache hit'
         assert browser.ev("document.querySelectorAll('#thread-list button.thread-item.active').length") == 1
-        at_bottom = browser.ev("""(() => {
-            const c = document.getElementById('conversation');
-            return c.scrollHeight - c.scrollTop - c.clientHeight < 50;
-        })()""")
-        assert at_bottom, 'cached reopen did not land at the latest output'
+        assert wait_at_bottom(browser), 'cached reopen did not land at the latest output'
         print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms, at latest output: PASS')
 
         # 4) background reconcile settles without disturbing the view
@@ -139,8 +151,8 @@ def main():
         assert spinners, 'no running threads found to check'
         assert all(r['dotVisible'] and r['dotLeadsText'] for r in spinners), spinners
         longest = max(r['titleLen'] for r in spinners)
-        any_truncated = any(r['truncated'] for r in spinners)
-        print(f"5. all {len(spinners)} running spinners visible and leading (longest title {longest} chars, truncated={any_truncated}): PASS")
+        print(f'5. all {len(spinners)} running spinners visible and leading (longest title {longest} chars, truncated={any(r["truncated"] for r in spinners)}): PASS')
+
         # 6) avatars removed: message content starts flush and spans full width
         layout = browser.ev("""(() => {
             const conv = document.getElementById('conversation');
