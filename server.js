@@ -860,7 +860,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`);
     if (!sameOrigin(req)) return json(res, 403, { error: 'Origin rejected' });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname);
-    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js', '/favicon.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
+    const publicAssets = new Set(['/login.html', '/app.css', '/app.js', '/viewport.js', '/theme-init.js', '/favicon.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
     if (!authenticated(req) && !publicAssets.has(url.pathname)) {
       res.writeHead(302, secureHeaders({ Location: '/login.html' }));
       return res.end();
