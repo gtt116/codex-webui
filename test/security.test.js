@@ -108,8 +108,8 @@ test('ship-quality thread board, export, draft, and mobile approvals exist', () 
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   assert.match(html, /id="fleet-strip"/);
   assert.match(html, /id="session-search"/);
-  assert.match(html, /id="export-thread"/);
-  assert.match(html, /id="copy-last"/);
+  assert.doesNotMatch(html, /id="export-thread"/);
+  assert.doesNotMatch(html, /id="copy-last"/);
   assert.match(app, /function updateFleetStrip/);
   assert.match(app, /function exportThreadMarkdown/);
   assert.match(app, /function notifyTurnComplete/);
@@ -117,15 +117,17 @@ test('ship-quality thread board, export, draft, and mobile approvals exist', () 
   assert.match(css, /min-height: 48px/);
 });
 
-test('preferences, usage strip, and AMT bridge surfaces exist', () => {
+test('preferences, usage state, and AMT bridge surfaces exist', () => {
   assert.match(html, /id="prefs-modal"/);
-  assert.match(html, /id="session-tokens"/);
-  assert.match(html, /id="provider-usage"/);
-  assert.match(html, /id="amt-usage"/);
+  // The topbar usage chips were removed; /status renders from state.
+  assert.doesNotMatch(html, /id="session-tokens"/);
+  assert.doesNotMatch(html, /id="provider-usage"/);
+  assert.doesNotMatch(html, /id="amt-usage"/);
   assert.match(html, /id="pref-system-prompt"/);
   assert.match(html, /id="pref-theme"/);
   assert.match(app, /function loadPrefs/);
   assert.match(app, /function noteTokenUsage/);
+  assert.match(app, /function showSessionStatus/);
   assert.match(app, /function workspaceSystemPrompt/);
   assert.match(app, /\/api\/amt\/status/);
   assert.match(server, /pathname === '\/api\/amt\/status'/);

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Codex">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#0b0c0e">
-  <link rel="stylesheet" href="/app.css?v=22">
+  <link rel="stylesheet" href="/app.css?v=23">
   <script src="/viewport.js?v=5"></script>
 </head>
 <body data-theme="dark" data-accent="green">
@@ -53,17 +53,10 @@
         <div class="thread-meta">
           <strong id="thread-title">New thread</strong>
           <span id="thread-path">Choose a workspace to begin</span>
-          <div class="usage-strip" id="usage-strip" aria-live="polite">
-            <span class="usage-chip" id="session-tokens" title="Tokens reported for this chat">Chat · —</span>
-            <span class="usage-chip" id="provider-usage" title="Codex / provider account usage when reported">Model · —</span>
-            <span class="usage-chip hidden" id="amt-usage" title="Agent Media Tools daily usage &amp; credits">AMT · —</span>
-          </div>
         </div>
         <div class="top-actions">
           <span class="mode-pill full-access" id="permission-pill">YOLO</span>
           <span class="status-pill" id="run-status"><i></i> Ready</span>
-          <button class="text-button" id="copy-last" type="button" title="Copy last assistant reply">Copy</button>
-          <button class="text-button" id="export-thread" type="button" title="Export chat as Markdown">Export</button>
           <button class="activity-toggle" id="activity-toggle" type="button"><span class="activity-pulse"></span> Activity</button>
           <button class="danger subtle hidden" id="interrupt">Stop</button>
         </div>
@@ -298,6 +291,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=24"></script>
+  <script src="/app.js?v=25"></script>
 </body>
 </html>

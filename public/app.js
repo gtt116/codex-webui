@@ -214,8 +214,8 @@ if ($('#composer-form')) {
 
   function showSessionStatus() {
     const mode = $('#permission-pill')?.textContent || '—';
-    const tokens = $('#session-tokens')?.textContent || 'Chat · —';
-    const provider = $('#provider-usage')?.textContent || 'Model · —';
+    const tokens = state.sessionTokens ? `Chat · ${formatTokens(state.sessionTokens)} tokens` : 'Chat · —';
+    const provider = state.providerUsageLabel ? `Model · ${state.providerUsageLabel}` : 'Model · session only';
     toast(`${state.running ? 'Working' : 'Ready'} · ${mode} · ${tokens} · ${provider}`);
   }
 
@@ -462,7 +462,6 @@ if ($('#composer-form')) {
     if (bits.length) {
       state.providerUsageLabel = bits.join(' · ');
     }
-    updateUsageStrip();
   }
 
   async function refreshAccountRateLimits() {
@@ -478,51 +477,6 @@ if ($('#composer-form')) {
     }
   }
 
-  function updateUsageStrip() {
-    const sessionEl = $('#session-tokens');
-    const providerEl = $('#provider-usage');
-    const amtEl = $('#amt-usage');
-    if (sessionEl) {
-      sessionEl.textContent = state.sessionTokens
-        ? `Chat · ${formatTokens(state.sessionTokens)} tokens`
-        : 'Chat · —';
-    }
-    if (providerEl) {
-      const hasLimits = Boolean(state.providerUsageLabel);
-      providerEl.textContent = hasLimits
-        ? `Model · ${state.providerUsageLabel}`
-        : 'Model · session only';
-      providerEl.classList.toggle('ok', hasLimits);
-      providerEl.classList.toggle('warn', hasLimits && /\b([0-9]|1[0-4])%\b/.test(state.providerUsageLabel));
-      const rl = state.accountRateLimits;
-      const tips = [];
-      if (rl?.primary) {
-        const reset = formatResetAt(rl.primary.resetsAt);
-        tips.push(`${windowLabel(rl.primary)}: ${Math.max(0, 100 - (rl.primary.usedPercent || 0))}% left${reset ? ` (resets ${reset})` : ''}`);
-      }
-      if (rl?.secondary) {
-        const reset = formatResetAt(rl.secondary.resetsAt);
-        tips.push(`${windowLabel(rl.secondary)}: ${Math.max(0, 100 - (rl.secondary.usedPercent || 0))}% left${reset ? ` (resets ${reset})` : ''}`);
-      }
-      providerEl.title = tips.length
-        ? tips.join(' · ')
-        : 'Codex account weekly/rolling limits when available from account/rateLimits';
-    }
-    if (amtEl) {
-      const s = state.amtStatus;
-      if (s && s.connected) {
-        amtEl.classList.remove('hidden');
-        const rem = s.usage?.remaining != null ? s.usage.remaining : '—';
-        const lim = s.usage?.limit != null ? s.usage.limit : '—';
-        const credits = s.credit_balance?.total ?? s.usage_credits ?? '—';
-        amtEl.textContent = `AMT · ${rem}/${lim} today · ${credits} cr`;
-        amtEl.classList.toggle('warn', Number(s.usage?.remaining) === 0);
-        amtEl.classList.toggle('ok', Number(s.usage?.remaining) > 0);
-      } else {
-        amtEl.classList.add('hidden');
-      }
-    }
-  }
 
   function noteTokenUsage(usage, { cumulative = false } = {}) {
     if (!usage || typeof usage !== 'object') return;
@@ -542,7 +496,6 @@ if ($('#composer-form')) {
       }
     }
     // Don't overwrite account weekly limits with sparse token fields.
-    updateUsageStrip();
     if ($('#token-usage')) $('#token-usage').textContent = `${formatTokens(state.sessionTokens)} this chat`;
   }
 
@@ -550,7 +503,6 @@ if ($('#composer-form')) {
     state.sessionTokens = 0;
     state.lastTurnTokens = 0;
     // Keep accountRateLimits / providerUsageLabel — those are account-level.
-    updateUsageStrip();
     if ($('#token-usage')) $('#token-usage').textContent = '';
   }
 
@@ -2044,8 +1996,7 @@ if ($('#composer-form')) {
     try {
       loadPrefs();
       applyPrefsToUi();
-      updateUsageStrip();
-      const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
+        const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
       const select = $('#workspace-select');
       for (const workspace of workspaces.workspaces) {
         const option = document.createElement('option');
@@ -2240,8 +2191,6 @@ if ($('#composer-form')) {
     if (edgeSwipe && [...event.changedTouches].some((t) => t.identifier === edgeSwipe.id)) edgeSwipe = null;
   }, { passive: true });
   $('#session-search')?.addEventListener('input', () => renderThreads());
-  $('#copy-last')?.addEventListener('click', copyLastAssistant);
-  $('#export-thread')?.addEventListener('click', exportThreadMarkdown);
   $('#message')?.addEventListener('input', () => saveDraft());
   const TIP_BASE = 'https://agentmediatools.com/tip';
   const tipModal = $('#tip-modal');
@@ -2350,8 +2299,7 @@ if ($('#composer-form')) {
           statusEl.textContent = result.message || 'Not connected';
         }
         toolsWrap?.classList.add('hidden');
-        updateUsageStrip();
-        return result;
+            return result;
       }
       state.amtStatus = { connected: true, ...result };
       if (statusEl) {
@@ -2384,16 +2332,14 @@ if ($('#composer-form')) {
           toolsList.append(row);
         }
       }
-      updateUsageStrip();
-      return result;
+        return result;
     } catch (error) {
       state.amtStatus = { connected: false };
       if (statusEl) {
         statusEl.className = 'prefs-amt-status err';
         statusEl.textContent = error.message || 'Could not load AMT status (restart WebUI if routes are new)';
       }
-      updateUsageStrip();
-      throw error;
+        throw error;
     }
   }
 
@@ -2418,7 +2364,6 @@ if ($('#composer-form')) {
       statusEl.className = 'prefs-amt-status';
       statusEl.textContent = 'Disconnected';
     }
-    updateUsageStrip();
     toast('AMT disconnected');
   }
 

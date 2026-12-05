@@ -331,19 +331,6 @@ button.fleet-chip:hover { border-color: var(--border-strong); background: var(--
 }
 .thread-meta strong { font-size: 14px; }
 .thread-meta > span { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.usage-strip {
-  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-width: 100%;
-}
-.usage-chip {
-  display: inline-flex; align-items: center; max-width: 100%;
-  min-height: 22px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid var(--chip-border); background: var(--chip-bg);
-  color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .02em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.usage-chip.ok { color: var(--green); border-color: var(--accent-line-soft); }
-.usage-chip.warn { color: var(--amber); }
-.usage-chip.hidden { display: none !important; }
 .top-actions { display: flex; align-items: center; gap: 10px; }
 .activity-toggle {
   display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px;
@@ -822,8 +809,6 @@ select {
 .queued-message span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.queued-message button { border: 0; background: none; color: var(--muted); cursor: pointer; }
 @media (max-width: 560px) {
   .prefs-row, .prefs-actions { grid-template-columns: 1fr; }
-  .usage-strip { gap: 4px; }
-  .usage-chip { font-size: 9px; padding: 0 6px; }
 }
 
 .empty-badges {
