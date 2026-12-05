@@ -85,6 +85,27 @@ def main():
         assert browser.ev("!!window.__pushStub.registered"), 'service worker was not registered'
         print('2. enabling the pref subscribes to web push: PASS')
 
+        # 4) the test button verifies the whole chain in one tap
+        browser.ev("""(() => {
+            const real = window.fetch.bind(window);
+            window.fetch = async (url, opts) => {
+                if (String(url) === '/api/push/test' && (opts && opts.method) === 'POST') {
+                    window.__pushStub.calls.push({url: u_of(url), body: {}});
+                    return new Response(JSON.stringify({ok: true, results: [{host: 'fcm.googleapis.com', status: 201}]}), {status: 200, headers: {'Content-Type': 'application/json'}});
+                }
+                return real(url, opts);
+            };
+            function u_of(v) { return String(v); }
+        })()""")
+        browser.ev("document.getElementById('open-prefs').click()")
+        time.sleep(0.4)
+        browser.ev("document.getElementById('push-test').click()")
+        deadline = time.time() + 4
+        while time.time() < deadline and not push_calls(browser, '/api/push/test'):
+            time.sleep(0.1)
+        assert push_calls(browser, '/api/push/test'), 'test notification was not sent'
+        print('4. send-test button hits the push test endpoint: PASS')
+
         # Turn it off: unsubscribe
         browser.ev("document.getElementById('open-prefs').click()")
         time.sleep(0.4)

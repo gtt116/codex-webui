@@ -301,6 +301,8 @@ test('web push ships dependency-free and never trusts private endpoints', () => 
   assert.match(server, /sendTurnCompletionPush/);
   assert.match(server, /'\/api\/push\/subscribe'/);
   assert.match(server, /'\/api\/push\/unsubscribe'/);
+  assert.match(server, /'\/api\/push\/test'/);
+  assert.match(html, /id="push-test"/);
   assert.match(server, /'\/sw\.js'/); // the SW script is fetched without cookies
   // The server POSTs to the stored endpoint later: refuse loopback/private targets.
   assert.match(server, /Push endpoint must not point at this machine/);

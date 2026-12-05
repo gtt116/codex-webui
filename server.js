@@ -768,6 +768,28 @@ async function api(req, res, pathname) {
     savePushSubscriptions();
     return json(res, 201, { ok: true, count: pushSubscriptions.length });
   }
+  if (pathname === '/api/push/test' && req.method === 'POST') {
+    if (!pushSubscriptions.length) return json(res, 409, { error: 'No push subscription yet — enable notifications first' });
+    const results = [];
+    for (const subscription of [...pushSubscriptions]) {
+      try {
+        const status = await webpush.sendWebPush(subscription, JSON.stringify({
+          title: 'Codex WebUI',
+          body: 'Test notification — web push works',
+          tag: 'codex-webui-test',
+          url: '/',
+        }), vapidKeys, { ttl: 60 });
+        results.push({ host: new URL(subscription.endpoint).host, status });
+        if (status === 404 || status === 410) {
+          pushSubscriptions = pushSubscriptions.filter((entry) => entry.endpoint !== subscription.endpoint);
+          savePushSubscriptions();
+        }
+      } catch (error) {
+        results.push({ host: new URL(subscription.endpoint).host, status: 0, error: error.message });
+      }
+    }
+    return json(res, 200, { ok: results.every((entry) => entry.status === 201), results });
+  }
   if (pathname === '/api/push/unsubscribe' && req.method === 'POST') {
     const body = await readJson(req, 16 * 1024);
     const endpoint = String(body.endpoint || '');

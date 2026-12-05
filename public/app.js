@@ -1059,7 +1059,7 @@ if ($('#composer-form')) {
     return output;
   }
 
-  async function syncWebPush() {
+  async function syncWebPush({ silent = true } = {}) {
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
       const registration = await navigator.serviceWorker.register('/sw.js');
@@ -1088,6 +1088,7 @@ if ($('#composer-form')) {
       });
     } catch (error) {
       console.warn('web push sync failed:', error.message);
+      if (!silent) toast(`Push setup failed: ${error.message}`, 'error');
     }
   }
 
@@ -1104,8 +1105,20 @@ if ($('#composer-form')) {
         return;
       }
     }
-    await syncWebPush();
+    await syncWebPush({ silent: false });
   }
+
+  $('#push-test')?.addEventListener('click', async () => {
+    try {
+      await requestPushPermissionAndSubscribe();
+      const result = await request('/api/push/test', { method: 'POST', body: '{}' });
+      const failed = (result.results || []).filter((entry) => entry.status !== 201);
+      if (failed.length) toast(`Push test failed: ${failed.map((entry) => `${entry.host} ${entry.status || entry.error}`).join(', ')}`, 'error');
+      else toast(`Test notification sent to ${result.results?.length || 0} device(s)`);
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
 
   function notifyTurnComplete(title = 'Codex finished') {
     const prefs = state.prefs || loadPrefs();
@@ -2801,7 +2814,7 @@ if ($('#composer-form')) {
     setWorkspaceSystemPrompt($('#pref-system-prompt')?.value || '');
     savePrefs(partial);
     if (partial.notifyOnComplete) requestPushPermissionAndSubscribe();
-    else syncWebPush();
+    else syncWebPush({ silent: false });
     toast('Preferences saved');
   }
 
