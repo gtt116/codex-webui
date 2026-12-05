@@ -144,16 +144,13 @@ test('Codex account weekly/rolling rate limits are exposed and rendered', () => 
   assert.match(app, /% .* left/);
 });
 
-test('optional tip modal is free framing and opens AMT tip page externally', () => {
-  assert.match(html, /id="tip-modal"/);
-  assert.match(html, /Free forever — optional tip/);
-  assert.match(html, /Nothing unlocks; no account required/);
-  assert.match(html, /data-tip-amount="3"/);
-  assert.match(html, /data-tip-amount="7"/);
-  assert.match(html, /data-tip-amount="15"/);
-  assert.match(app, /agentmediatools\.com\/tip/);
-  assert.match(app, /from', 'codex-webui'/);
-  assert.doesNotMatch(html, /premium tier|pro plan|paywall/i);
+test('the optional tip upsell is removed', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  assert.doesNotMatch(html, /id="open-tip"/);
+  assert.doesNotMatch(html, /id="tip-modal"/);
+  assert.doesNotMatch(html, /data-tip-amount/);
+  assert.doesNotMatch(app, /agentmediatools\.com\/tip/);
+  assert.doesNotMatch(css, /\.tip-/);
 });
 
 test('UI keeps approval controls visible and does not load third-party scripts', () => {

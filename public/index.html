@@ -39,7 +39,6 @@
         <div class="connection"><i id="connection-dot"></i><span id="connection-label">Connecting</span></div>
         <div class="sidebar-footer-actions">
           <button class="text-button" id="open-prefs" type="button" title="Preferences">⚙ Prefs</button>
-          <button class="text-button" id="open-tip" type="button" title="Optional tip — free forever">♡ Tip</button>
           <button class="text-button" id="logout">Sign out</button>
         </div>
       </footer>
@@ -146,22 +145,6 @@
     </main>
   </div>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
-
-  <div class="tip-modal hidden" id="tip-modal" role="dialog" aria-modal="true" aria-labelledby="tip-title">
-    <div class="tip-dialog">
-      <button type="button" class="icon-button tip-close" id="close-tip" aria-label="Close">×</button>
-      <div class="tip-icon" aria-hidden="true">♡</div>
-      <h2 id="tip-title">Free forever — optional tip</h2>
-      <p>Codex WebUI stays free. If it made your life easier, leave a one-time tip. Nothing unlocks; no account required.</p>
-      <div class="tip-amounts" role="group" aria-label="Optional tip amounts">
-        <button type="button" data-tip-amount="3">$3<span>Coffee</span></button>
-        <button type="button" data-tip-amount="7">$7<span>Pizza</span></button>
-        <button type="button" data-tip-amount="15">$15<span>Made my week</span></button>
-      </div>
-      <button type="button" class="tip-custom-link" id="tip-custom">Custom amount on agentmediatools.com →</button>
-      <p class="tip-fine">Opens secure Stripe checkout on Agent Media Tools · tips never gate features</p>
-    </div>
-  </div>
 
   <div class="prefs-modal hidden" id="prefs-modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
     <div class="prefs-dialog">

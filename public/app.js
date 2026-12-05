@@ -2614,8 +2614,6 @@ if ($('#composer-form')) {
   }, { passive: true });
   $('#session-search')?.addEventListener('input', () => renderThreads());
   $('#message')?.addEventListener('input', () => saveDraft());
-  const TIP_BASE = 'https://agentmediatools.com/tip';
-  const tipModal = $('#tip-modal');
   const prefsModal = $('#prefs-modal');
   const galleryModal = $('#gallery-modal');
   let galleryItems = [];
@@ -2658,22 +2656,6 @@ if ($('#composer-form')) {
   function openGallery() {
     galleryModal?.classList.remove('hidden');
     loadGallery().catch((error) => toast(error.message, 'error'));
-  }
-
-  function openTipModal() {
-    if (!tipModal) return;
-    tipModal.classList.remove('hidden');
-    $('#close-tip')?.focus();
-  }
-  function closeTipModal() {
-    tipModal?.classList.add('hidden');
-  }
-  function openTipCheckout(amountDollars) {
-    const url = new URL(TIP_BASE);
-    url.searchParams.set('from', 'codex-webui');
-    if (amountDollars) url.searchParams.set('amount', String(amountDollars));
-    window.open(url.toString(), '_blank', 'noopener,noreferrer');
-    closeTipModal();
   }
 
   function openPrefsModal() {
@@ -2783,11 +2765,6 @@ if ($('#composer-form')) {
     toast('AMT disconnected');
   }
 
-  $('#open-tip')?.addEventListener('click', openTipModal);
-  $('#close-tip')?.addEventListener('click', closeTipModal);
-  tipModal?.addEventListener('click', (event) => {
-    if (event.target === tipModal) closeTipModal();
-  });
   $('#open-prefs')?.addEventListener('click', openPrefsModal);
   $('#close-gallery')?.addEventListener('click', () => galleryModal?.classList.add('hidden'));
   $('#refresh-gallery')?.addEventListener('click', () => loadGallery().catch((e) => toast(e.message, 'error')));
@@ -2818,14 +2795,9 @@ if ($('#composer-form')) {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (tipModal && !tipModal.classList.contains('hidden')) closeTipModal();
     if (prefsModal && !prefsModal.classList.contains('hidden')) closePrefsModal();
     if (galleryModal && !galleryModal.classList.contains('hidden')) galleryModal.classList.add('hidden');
   });
-  $$('[data-tip-amount]').forEach((button) => {
-    button.addEventListener('click', () => openTipCheckout(button.dataset.tipAmount));
-  });
-  $('#tip-custom')?.addEventListener('click', () => openTipCheckout());
 
   $('#logout').addEventListener('click', async () => {
     await request('/api/logout', { method: 'POST', body: '{}' });
