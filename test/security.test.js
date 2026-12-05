@@ -220,13 +220,27 @@ test('long conversations remain scrollable and provide a jump-to-latest control'
   assert.match(app, /followOutput/);
 });
 
-test('messages can be queued or interrupt the active turn without being lost on refresh', () => {
+test('sending while running queues silently via the Codex server queue', () => {
   assert.match(html, /id="message-queue"/);
-  assert.match(html, /id="interrupt-send"/);
-  assert.match(app, /QUEUE_KEY/);
-  assert.match(app, /function enqueueStaged/);
-  assert.match(app, /function flushMessageQueue/);
-  assert.match(app, /localStorage\.setItem\(QUEUE_KEY/);
+  assert.doesNotMatch(html, /queue-choice|interrupt-send/);
+  assert.match(app, /function queueSubmission/);
+  assert.match(app, /function refreshThreadQueue/);
+  assert.match(app, /function migrateLegacyQueue/);
+  assert.match(app, /\/api\/threads\/\$\{encodeURIComponent\(state\.threadId\)\}\/queue/);
+  assert.doesNotMatch(app, /stagedMessage/);
+  assert.doesNotMatch(app, /QUEUE_KEY/);
+  assert.doesNotMatch(app, /function flushMessageQueue/);
+  assert.match(server, /thread\/queue\/list/);
+  assert.match(server, /thread\/queue\/add/);
+  assert.match(server, /thread\/queue\/delete/);
+  assert.match(server, /turn\/steer/);
+  assert.match(app, /queued-steer/);
+  // A thread switch must supersede an in-flight queue fetch.
+  assert.match(app, /a thread switch superseded this fetch/);
+  // Queued items carry user content only, so steering stays clean.
+  assert.doesNotMatch(app, /systemPrompt: workspaceSystemPrompt\(\),\s*\n\s*amtToolsEnabled/);
+  // The app-server drains the queue itself when a turn completes.
+  assert.doesNotMatch(app, /setTimeout\(\(\) => sendMessage\(next/);
 });
 
 test('slash command menu covers the CLI catalog and supports keyboard selection', () => {

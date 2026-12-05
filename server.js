@@ -489,6 +489,63 @@ function serveStatic(req, res, pathname) {
   return true;
 }
 
+function validatedThreadMessage(body) {
+  const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, MAX_ATTACHMENTS) : [];
+  if (typeof body.text !== 'string' || body.text.length > 50000) {
+    throw Object.assign(new Error('Message must be 0–50,000 characters'), { status: 400 });
+  }
+  if (!body.text.trim() && !attachments.length) {
+    throw Object.assign(new Error('Message or attachment required'), { status: 400 });
+  }
+  if (body.cwd) allowedWorkspace(body.cwd);
+  return attachments;
+}
+
+async function buildThreadInput(body, attachments) {
+  const input = [];
+  const systemPrompt = typeof body.systemPrompt === 'string' ? body.systemPrompt.trim() : '';
+  if (systemPrompt) {
+    input.push({
+      type: 'text',
+      text: `[System instructions for this session — follow unless the user overrides]\n${systemPrompt.slice(0, 8000)}`,
+    });
+  }
+  if (body.amtToolsEnabled) {
+    try {
+      const tools = await amtFetchTools();
+      const free = tools.filter((t) => String(t.tier || '').toLowerCase() === 'free').slice(0, 30);
+      const paid = tools.filter((t) => String(t.tier || '').toLowerCase() !== 'free').slice(0, 20);
+      const planLines = [
+        '[Agent Media Tools — optional cloud tools]',
+        'User has AMT tools enabled. Prefer free tier tools first. Paid/agent-tier tools require their linked AMT key and may spend credits.',
+        `Base URL: ${AMT_BASE}`,
+        free.length ? `Free tools: ${free.map((t) => t.id).join(', ')}` : 'Free tools: (catalog unavailable)',
+        paid.length ? `Other tiers (gated): ${paid.map((t) => `${t.id}[${t.tier}]`).join(', ')}` : '',
+        'Call tools via HTTPS REST with Authorization: Bearer <their AMT key> when appropriate; do not invent credentials.',
+      ].filter(Boolean);
+      input.push({ type: 'text', text: planLines.join('\n').slice(0, 6000) });
+    } catch (error) {
+      console.warn('AMT tools hint failed:', error.message);
+    }
+  }
+  if (body.text.trim()) input.push({ type: 'text', text: body.text.trim() });
+  for (const attachment of attachments) {
+    const resolved = allowedUpload(attachment?.path);
+    const name = String(attachment?.name || path.basename(resolved)).slice(0, 180);
+    const mimeType = String(attachment?.mimeType || mimeFor(resolved)).slice(0, 200);
+    const isImage = IMAGE_TYPES.has(path.extname(resolved).toLowerCase());
+    if (isImage) {
+      input.push({ type: 'localImage', path: resolved });
+    } else {
+      input.push({
+        type: 'text',
+        text: `[User attached file: ${name}]\nAbsolute path: ${resolved}\nMIME: ${mimeType}\nUse tools to inspect this path as needed.`,
+      });
+    }
+  }
+  return input;
+}
+
 async function api(req, res, pathname) {
   if (pathname === '/api/login' && req.method === 'POST') {
     const key = req.socket.remoteAddress || 'unknown';
@@ -629,59 +686,12 @@ async function api(req, res, pathname) {
   if (messageMatch && req.method === 'POST') {
     const threadId = decodeURIComponent(messageMatch[1]);
     const body = await readJson(req, 2 * 1024 * 1024);
-    const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, MAX_ATTACHMENTS) : [];
-    if (typeof body.text !== 'string' || body.text.length > 50000) {
-      return json(res, 400, { error: 'Message must be 0–50,000 characters' });
-    }
-    if (!body.text.trim() && !attachments.length) {
-      return json(res, 400, { error: 'Message or attachment required' });
-    }
-    if (body.cwd) allowedWorkspace(body.cwd);
+    const attachments = validatedThreadMessage(body);
     try { await bridge.request('thread/resume', { threadId }); } catch (error) {
       // A newly created thread has no rollout to resume until its first turn is stored.
       if (!/already|active|loaded|no rollout found/i.test(error.message)) throw error;
     }
-    const input = [];
-    const systemPrompt = typeof body.systemPrompt === 'string' ? body.systemPrompt.trim() : '';
-    if (systemPrompt) {
-      input.push({
-        type: 'text',
-        text: `[System instructions for this session — follow unless the user overrides]\n${systemPrompt.slice(0, 8000)}`,
-      });
-    }
-    if (body.amtToolsEnabled) {
-      try {
-        const tools = await amtFetchTools();
-        const free = tools.filter((t) => String(t.tier || '').toLowerCase() === 'free').slice(0, 30);
-        const paid = tools.filter((t) => String(t.tier || '').toLowerCase() !== 'free').slice(0, 20);
-        const planLines = [
-          '[Agent Media Tools — optional cloud tools]',
-          'User has AMT tools enabled. Prefer free tier tools first. Paid/agent-tier tools require their linked AMT key and may spend credits.',
-          `Base URL: ${AMT_BASE}`,
-          free.length ? `Free tools: ${free.map((t) => t.id).join(', ')}` : 'Free tools: (catalog unavailable)',
-          paid.length ? `Other tiers (gated): ${paid.map((t) => `${t.id}[${t.tier}]`).join(', ')}` : '',
-          'Call tools via HTTPS REST with Authorization: Bearer <their AMT key> when appropriate; do not invent credentials.',
-        ].filter(Boolean);
-        input.push({ type: 'text', text: planLines.join('\n').slice(0, 6000) });
-      } catch (error) {
-        console.warn('AMT tools hint failed:', error.message);
-      }
-    }
-    if (body.text.trim()) input.push({ type: 'text', text: body.text.trim() });
-    for (const attachment of attachments) {
-      const resolved = allowedUpload(attachment?.path);
-      const name = String(attachment?.name || path.basename(resolved)).slice(0, 180);
-      const mimeType = String(attachment?.mimeType || mimeFor(resolved)).slice(0, 200);
-      const isImage = IMAGE_TYPES.has(path.extname(resolved).toLowerCase());
-      if (isImage) {
-        input.push({ type: 'localImage', path: resolved });
-      } else {
-        input.push({
-          type: 'text',
-          text: `[User attached file: ${name}]\nAbsolute path: ${resolved}\nMIME: ${mimeType}\nUse tools to inspect this path as needed.`,
-        });
-      }
-    }
+    const input = await buildThreadInput(body, attachments);
     const cwd = allowedWorkspace(body.cwd || WORKSPACE_ROOT);
     const permissions = permissionPreset(body.permissionMode, cwd);
     // No explicit mode => send no policy at all and let the daemon apply its
@@ -705,6 +715,62 @@ async function api(req, res, pathname) {
       updatedAt: Date.now(),
     });
     return json(res, 202, result);
+  }
+  const queueMatch = pathname.match(/^\/api\/threads\/([^/]+)\/queue$/);
+  if (queueMatch && req.method === 'GET') {
+    const result = await bridge.request('thread/queue/list', { threadId: decodeURIComponent(queueMatch[1]) });
+    return json(res, 200, result);
+  }
+  if (queueMatch && req.method === 'POST') {
+    const body = await readJson(req, 2 * 1024 * 1024);
+    const attachments = validatedThreadMessage(body);
+    // Queued items are follow-up user messages, not turn settings: keep the
+    // payload pure user content so it can also be steered into the active turn.
+    const input = [];
+    if (body.text.trim()) input.push({ type: 'text', text: body.text.trim() });
+    for (const attachment of attachments) {
+      const resolved = allowedUpload(attachment?.path);
+      if (IMAGE_TYPES.has(path.extname(resolved).toLowerCase())) {
+        input.push({ type: 'localImage', path: resolved });
+      } else {
+        const name = String(attachment?.name || path.basename(resolved)).slice(0, 180);
+        input.push({
+          type: 'text',
+          text: `[User attached file: ${name}]\nAbsolute path: ${resolved}\nMIME: ${String(attachment?.mimeType || mimeFor(resolved)).slice(0, 200)}\nUse tools to inspect this path as needed.`,
+        });
+      }
+    }
+    const result = await bridge.request('thread/queue/add', {
+      threadId: decodeURIComponent(queueMatch[1]),
+      input,
+      clientUserMessageId: crypto.randomUUID(),
+    });
+    return json(res, 201, result);
+  }
+  const queueItemMatch = pathname.match(/^\/api\/threads\/([^/]+)\/queue\/([^/]+)$/);
+  if (queueItemMatch && req.method === 'DELETE') {
+    const result = await bridge.request('thread/queue/delete', {
+      threadId: decodeURIComponent(queueItemMatch[1]),
+      queuedSubmissionId: decodeURIComponent(queueItemMatch[2]),
+    });
+    return json(res, 200, result);
+  }
+  const steerMatch = pathname.match(/^\/api\/threads\/([^/]+)\/queue\/([^/]+)\/steer$/);
+  if (steerMatch && req.method === 'POST') {
+    const threadId = decodeURIComponent(steerMatch[1]);
+    const submissionId = decodeURIComponent(steerMatch[2]);
+    const body = await readJson(req, 16 * 1024);
+    if (!body.turnId) return json(res, 400, { error: 'turnId is required to steer' });
+    const queue = await bridge.request('thread/queue/list', { threadId });
+    const submission = (queue.data || []).find((item) => item.id === submissionId);
+    if (!submission) return json(res, 404, { error: 'Queued message not found' });
+    await bridge.request('turn/steer', {
+      threadId,
+      input: submission.input,
+      expectedTurnId: body.turnId,
+    });
+    await bridge.request('thread/queue/delete', { threadId, queuedSubmissionId: submissionId });
+    return json(res, 200, { steered: true });
   }
   const commandMatch = pathname.match(/^\/api\/threads\/([^/]+)\/commands\/([^/]+)$/);
   if (commandMatch && req.method === 'POST') {

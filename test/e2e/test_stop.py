@@ -24,7 +24,7 @@ def arm_stop(browser, timeout=25):
         if browser.ev("document.getElementById('interrupt').classList.contains('armed')"):
             return
         time.sleep(0.3)
-    raise AssertionError('Stop button never armed: ' + browser.ev("JSON.stringify({title: document.getElementById('thread-title').textContent, msgs: document.querySelectorAll('#conversation .message').length, queue: !document.getElementById('queue-choice').classList.contains('hidden'), toast: document.querySelector('.toast:not(.hidden)') ? document.querySelector('.toast:not(.hidden)').textContent : null, banner: !document.getElementById('running-banner').classList.contains('hidden')})"))
+    raise AssertionError('Stop button never armed: ' + browser.ev("JSON.stringify({title: document.getElementById('thread-title').textContent, msgs: document.querySelectorAll('#conversation .message').length, toast: document.querySelector('.toast:not(.hidden)') ? document.querySelector('.toast:not(.hidden)').textContent : null, banner: !document.getElementById('running-banner').classList.contains('hidden')})"))
 
 
 def main():

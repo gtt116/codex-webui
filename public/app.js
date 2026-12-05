@@ -97,13 +97,11 @@ if ($('#composer-form')) {
     prefs: null,
     amtStatus: null,
     reconnectEvents: [],
-    messageQueue: [],
-    stagedMessage: null,
+    threadQueue: [],
     commandIndex: 0,
   };
 
   const PREFS_KEY = 'codex-webui-prefs-v1';
-  const QUEUE_KEY = 'codex-webui-message-queue-v1';
   const DEFAULT_PREFS = {
     defaultEffort: '',
     systemPrompt: '',
@@ -311,47 +309,129 @@ if ($('#composer-form')) {
     return state.prefs;
   }
 
-  function saveMessageQueue() {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(state.messageQueue));
+  function queuedLabel(submission) {
+    const items = Array.isArray(submission?.input) ? submission.input : [];
+    const text = items
+      .filter((item) => typeof item?.text === 'string' && item.text.trim())
+      .map((item) => item.text.trim())
+      .join(' ')
+      .slice(0, 160);
+    const files = items.filter((item) => item?.type === 'localImage').length;
+    if (text && files) return `${text} (+${files} attachment${files > 1 ? 's' : ''})`;
+    if (text) return text;
+    if (files) return `${files} attachment${files > 1 ? 's' : ''}`;
+    return 'Queued message';
+  }
+
+  async function refreshThreadQueue() {
+    const threadId = state.threadId;
+    if (!threadId) {
+      state.threadQueue = [];
+      renderMessageQueue();
+      return;
+    }
+    try {
+      const result = await request(`/api/threads/${encodeURIComponent(threadId)}/queue`);
+      if (state.threadId !== threadId) return; // a thread switch superseded this fetch
+      state.threadQueue = Array.isArray(result?.data) ? result.data : [];
+    } catch {
+      if (state.threadId !== threadId) return;
+      state.threadQueue = [];
+    }
     renderMessageQueue();
   }
-  function loadMessageQueue() {
-    try { state.messageQueue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || []; }
-    catch { state.messageQueue = []; }
-    renderMessageQueue();
-  }
+
   function renderMessageQueue() {
     const wrap = $('#message-queue');
     if (!wrap) return;
-    const current = state.messageQueue.filter((item) => !item.threadId || item.threadId === state.threadId);
     wrap.replaceChildren();
-    wrap.classList.toggle('hidden', !current.length);
-    for (const item of current) {
+    wrap.classList.toggle('hidden', !state.threadQueue.length);
+    for (const item of state.threadQueue) {
       const row = document.createElement('div'); row.className = 'queued-message';
-      const label = document.createElement('span'); label.textContent = item.text || item.attachments?.map((file) => file.name).join(', ') || 'Attachment';
-      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove queued message';
-      remove.addEventListener('click', () => { state.messageQueue = state.messageQueue.filter((queued) => queued.id !== item.id); saveMessageQueue(); });
-      row.append(label, remove); wrap.append(row);
+      const label = document.createElement('span'); label.textContent = queuedLabel(item);
+      const steer = document.createElement('button');
+      steer.type = 'button'; steer.className = 'queued-steer'; steer.textContent = '↥ Steer';
+      steer.title = 'Send into the running turn instead of waiting';
+      steer.hidden = !state.running;
+      steer.addEventListener('click', async () => {
+        if (!state.turnId) return toast('No active turn to steer', 'error');
+        try {
+          await request(`/api/threads/${encodeURIComponent(state.threadId)}/queue/${encodeURIComponent(item.id)}/steer`, {
+            method: 'POST',
+            body: JSON.stringify({ turnId: state.turnId }),
+          });
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+        await refreshThreadQueue();
+      });
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'queued-remove'; remove.textContent = '×'; remove.title = 'Remove queued message';
+      remove.addEventListener('click', async () => {
+        try {
+          await request(`/api/threads/${encodeURIComponent(state.threadId)}/queue/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+        await refreshThreadQueue();
+      });
+      row.append(label, steer, remove); wrap.append(row);
     }
   }
-  function enqueueStaged({ interrupt = false } = {}) {
-    if (!state.stagedMessage) return;
-    state.messageQueue.push({ ...state.stagedMessage, id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, threadId: state.threadId });
-    state.stagedMessage = null;
-    clearAttachments();
-    $('#queue-choice').classList.add('hidden');
-    saveMessageQueue();
-    if (interrupt) interruptTurn();
+
+  async function queueSubmission({ text, attachments }) {
+    const restore = () => {
+      $('#message').value = text || '';
+      if (attachments?.length) {
+        state.attachments = attachments;
+        renderAttachments();
+      }
+    };
+    if (!state.threadId) {
+      toast('Open a thread before queueing', 'error');
+      restore();
+      return;
+    }
+    try {
+      await request(`/api/threads/${encodeURIComponent(state.threadId)}/queue`, {
+        method: 'POST',
+        body: JSON.stringify({
+          text: text || '',
+          attachments: (attachments || []).map(({ name, path, mimeType }) => ({ name, path, mimeType })),
+        }),
+      });
+      clearAttachments();
+      await refreshThreadQueue();
+    } catch (error) {
+      toast(error.message, 'error');
+      restore();
+    }
   }
-  function flushMessageQueue() {
-    if (state.running) return;
-    const index = state.messageQueue.findIndex((item) => !item.threadId || item.threadId === state.threadId);
-    if (index < 0) return;
-    const [next] = state.messageQueue.splice(index, 1);
-    saveMessageQueue();
-    state.attachments = next.attachments || [];
-    renderAttachments();
-    setTimeout(() => sendMessage(next.text || ''), 250);
+
+  async function migrateLegacyQueue() {
+    // One-time move of the old browser-side queue into the Codex queue.
+    let legacy;
+    try { legacy = JSON.parse(localStorage.getItem('codex-webui-message-queue-v1') || '[]') || []; }
+    catch { legacy = []; }
+    if (!legacy.length) return;
+    localStorage.removeItem('codex-webui-message-queue-v1');
+    let migrated = 0;
+    for (const item of legacy) {
+      if (!item?.threadId) continue;
+      try {
+        await request(`/api/threads/${encodeURIComponent(item.threadId)}/queue`, {
+          method: 'POST',
+          body: JSON.stringify({
+            text: item.text || '',
+            attachments: (item.attachments || []).map(({ name, path, mimeType }) => ({ name, path, mimeType })),
+          }),
+        });
+        migrated += 1;
+      } catch { /* the thread is gone or rejected the item: drop it */ }
+    }
+    if (migrated) {
+      toast(`Moved ${migrated} queued message${migrated > 1 ? 's' : ''} to the Codex queue`);
+      if (legacy.some((item) => item.threadId === state.threadId)) await refreshThreadQueue();
+    }
   }
 
   function workspaceSystemPrompt() {
@@ -743,7 +823,6 @@ if ($('#composer-form')) {
       finalizeStreamingMessage();
       resyncThread({ force: true });
       addEvent('Turn interrupted');
-      flushMessageQueue();
     } catch (error) { toast(error.message, 'error'); }
   }
 
@@ -755,6 +834,7 @@ if ($('#composer-form')) {
     }
     updateRunStatus();
     setRunUi(running);
+    renderMessageQueue();
     if (!running) resetStopConfirm();
     $('.send-button').disabled = false;
     $('.workspace').classList.toggle('has-activity', state.activeThreadIds.size > 0);
@@ -1532,7 +1612,6 @@ if ($('#composer-form')) {
     resyncThread({ force: true });
     scheduleCatchupResync();
     loadThreads();
-    flushMessageQueue();
   }
 
   function cacheThread(id, thread) {
@@ -1568,6 +1647,7 @@ if ($('#composer-form')) {
     renderHistory(thread);
     renderActivityHistory(thread);
     syncThreadStatus(thread);
+    refreshThreadQueue();
     const activeTurn = [...(thread.turns || [])].reverse().find((turn) => turn.status === 'inProgress');
     state.turnId = activeTurn?.id || null;
     setRunning(thread.status?.type === 'active' || Boolean(activeTurn));
@@ -1637,6 +1717,7 @@ if ($('#composer-form')) {
     clearCatchupTimers();
     setRunning(false);
     $('#conversation').replaceChildren();
+    refreshThreadQueue();
     resetActivity({ preservePlan: false });
     $('#conversation').classList.add('hidden');
     $('#empty-state').classList.remove('hidden');
@@ -1886,6 +1967,10 @@ if ($('#composer-form')) {
         }
       }
     }
+    if (method === 'thread/queue/changed') {
+      const queueThreadId = params.threadId || params.thread?.id;
+      if (queueThreadId === state.threadId) refreshThreadQueue();
+    }
     if (method === 'turn/started' && eventThreadId) {
       state.activeThreadIds.add(eventThreadId);
       renderThreads();
@@ -2090,22 +2175,15 @@ if ($('#composer-form')) {
     const text = input.value;
     if (state.running) {
       if (!text.trim() && !state.attachments.length) return;
-      state.stagedMessage = { text, attachments: state.attachments.map((file) => ({ ...file })) };
+      const staged = { text, attachments: state.attachments.map((file) => ({ ...file })) };
       input.value = '';
       input.style.height = '';
-      $('#queue-choice').classList.remove('hidden');
+      queueSubmission(staged);
       return;
     }
     input.value = '';
     input.style.height = '';
     sendMessage(text);
-  });
-  $('#queue-later')?.addEventListener('click', () => enqueueStaged());
-  $('#interrupt-send')?.addEventListener('click', () => enqueueStaged({ interrupt: true }));
-  $('#cancel-queue-choice')?.addEventListener('click', () => {
-    if (state.stagedMessage) $('#message').value = state.stagedMessage.text || '';
-    state.stagedMessage = null;
-    $('#queue-choice').classList.add('hidden');
   });
   $('#message').addEventListener('keydown', (event) => {
     const menu = $('#command-menu');
@@ -2468,6 +2546,6 @@ if ($('#composer-form')) {
   });
   $$('.suggestions button').forEach((button) => button.addEventListener('click', () => sendMessage(button.dataset.prompt)));
   $$('.approval-actions button').forEach((button) => button.addEventListener('click', () => decideApproval(button.dataset.decision)));
-  loadMessageQueue();
+  migrateLegacyQueue();
   initialize();
 }
