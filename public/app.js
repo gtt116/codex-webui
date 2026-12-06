@@ -94,6 +94,7 @@ if ($('#composer-form')) {
     worktreeBranches: [],
     worktreeLoading: false,
     worktreeCreating: false,
+    models: [],
     commandIndex: 0,
   };
 
@@ -108,6 +109,7 @@ if ($('#composer-form')) {
     theme: 'auto',
     accent: 'green',
     amtToolsEnabled: false,
+    model: '',
     permissionMode: '',
   };
   // Resolved once so the preference can follow live OS theme changes.
@@ -136,7 +138,7 @@ if ($('#composer-form')) {
     { name: 'files', description: 'Open WebUI files and images', action: () => openGallery(), webui: true },
     { name: 'prefs', description: 'Open WebUI preferences', action: () => openPrefsModal(), webui: true },
     { name: 'export', description: 'Export this chat as Markdown', action: () => exportThreadMarkdown(), webui: true },
-    { name: 'model', description: 'Choose the active model and reasoning effort', unavailable: CLI_ONLY },
+    { name: 'model', description: 'Choose the model for this thread', action: () => { const select = $('#composer-model'); select?.classList.remove('hidden'); select?.focus(); } },
     { name: 'fast', description: 'Toggle the Fast service tier', unavailable: CLI_ONLY },
     { name: 'personality', description: 'Choose a response personality', unavailable: CLI_ONLY },
     { name: 'plan', description: 'Switch the composer to plan mode', unavailable: CLI_ONLY },
@@ -2301,6 +2303,7 @@ if ($('#composer-form')) {
   }
 
   function applyThread(thread, id, forceLatest = false) {
+    syncComposerModel(thread.model);
     const nextId = thread.id || id;
     const switching = state.threadId !== nextId;
     // Every thread keeps the reader's last position; unseen threads and
@@ -2445,6 +2448,7 @@ if ($('#composer-form')) {
         cwd: state.cwd,
         projectId: state.workspaceChoice?.projectId || null,
         permissionMode: (state.prefs || loadPrefs()).permissionMode,
+        model: selectedModel() || null,
       }),
     });
     const thread = result.thread || result;
@@ -2582,6 +2586,7 @@ if ($('#composer-form')) {
         method: 'POST',
         body: JSON.stringify({
           text: cleaned,
+          model: selectedModel() || null,
           cwd: state.cwd,
           systemPrompt: workspaceSystemPrompt(),
           amtToolsEnabled: Boolean(prefs.amtToolsEnabled),
@@ -2875,6 +2880,55 @@ if ($('#composer-form')) {
     };
   }
 
+  async function loadModels() {
+    try {
+      const result = await request('/api/models');
+      state.models = (result.data || [])
+        .filter((model) => model && (model.model || model.id))
+        .map((model) => ({ id: model.model || model.id, name: model.displayName || model.model || model.id, isDefault: Boolean(model.isDefault) }));
+    } catch {
+      state.models = [];
+    }
+    renderComposerModels();
+  }
+
+  function selectedModel() {
+    return $('#composer-model')?.value || '';
+  }
+
+  function renderComposerModels() {
+    const select = $('#composer-model');
+    if (!select) return;
+    const previous = select.value;
+    select.replaceChildren();
+    const fallback = document.createElement('option');
+    fallback.value = '';
+    fallback.textContent = 'Model · default';
+    select.append(fallback);
+    for (const model of state.models) {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = model.isDefault ? model.name + ' · default' : model.name;
+      select.append(option);
+    }
+    if (previous && [...select.options].some((option) => option.value === previous)) select.value = previous;
+    select.classList.toggle('hidden', !state.models.length);
+  }
+
+  function syncComposerModel(model) {
+    const select = $('#composer-model');
+    if (!select) return;
+    const prefs = state.prefs || loadPrefs();
+    const value = model || prefs.model || '';
+    if (value && ![...select.options].some((option) => option.value === value)) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.append(option);
+    }
+    select.value = value;
+  }
+
   async function loadProjects() {
     try {
       const result = await request('/api/projects');
@@ -3156,6 +3210,7 @@ if ($('#composer-form')) {
         const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
       state.workspaces = workspaces.workspaces || [];
       const projectsReady = loadProjects();
+      loadModels().catch(() => {});
       const saved = restoreWorkspaceChoice();
       if (saved) setWorkspaceChoice(saved);
       else {
@@ -3648,6 +3703,11 @@ if ($('#composer-form')) {
   });
   $('#pref-theme')?.addEventListener('change', () => {
     applyTheme($('#pref-theme').value);
+  });
+  $('#composer-model')?.addEventListener('change', () => {
+    const prefs = state.prefs || loadPrefs();
+    prefs.model = selectedModel();
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, model: selectedModel() })); } catch { /* ignore */ }
   });
   $('#pref-accent')?.addEventListener('change', () => {
     document.body.dataset.accent = $('#pref-accent').value || 'green';

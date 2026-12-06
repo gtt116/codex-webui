@@ -185,6 +185,12 @@ rl.on('line', (line) => {
     case 'initialize':
       reply(message.id, {});
       break;
+    case 'model/list':
+      reply(message.id, { data: [
+        { id: 'mock-a', model: 'mock-a', displayName: 'Mock Model A', isDefault: true, hidden: false, supportedReasoningEfforts: [] },
+        { id: 'mock-b', model: 'mock-b', displayName: 'Mock Model B', isDefault: false, hidden: false, supportedReasoningEfforts: [] },
+      ], nextCursor: null });
+      break;
     case 'project/list':
       reply(message.id, { data: [] });
       break;
@@ -243,6 +249,7 @@ rl.on('line', (line) => {
       break;
     case 'turn/start': {
       const turnId = 'turn-' + (seq += 1);
+      globalThis.__lastTurnModel = params.model || null;
       reply(message.id, { turn: { id: turnId } });
       startTurn(params.threadId, params.input, turnId);
       break;

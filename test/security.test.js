@@ -341,6 +341,13 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(server, /max-age=31536000, immutable/);
   assert.match(app, /state\.threadPrefetch/);
   assert.match(app, /function scheduleGitWorktreeInfo/);
+  // The composer offers a model picker that reaches thread/start and turn/start.
+  assert.match(server, /pathname === '\/api\/models'/);
+  assert.match(server, /model\/list/);
+  assert.match(app, /function renderComposerModels/);
+  assert.match(app, /function syncComposerModel/);
+  assert.match(html, /id="composer-model"/);
+  assert.match(fs.readFileSync(path.join(root, 'public/app.css'), 'utf8'), /\.composer-model/);
   assert.match(app, /WORKSPACE_CHOICE_KEY/);
   assert.match(app, /function restoreWorkspaceChoice/);
   assert.match(html, /id="save-project"/);

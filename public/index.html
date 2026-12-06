@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#0b0c0e">
   <script src="/theme-init.js?v=3"></script>
-  <link rel="stylesheet" href="/app.css?v=33">
+  <link rel="stylesheet" href="/app.css?v=34">
   <script src="/viewport.js?v=5"></script>
 </head>
 <body data-accent="green">
@@ -129,6 +129,9 @@
           </div>
           <div class="composer-footer">
             <div class="composer-settings">
+            <select id="composer-model" class="composer-model hidden" aria-label="Model for the next turn" title="Model for the next turn">
+              <option value="">Model · default</option>
+            </select>
               <button type="button" id="composer-workspace" class="composer-workspace hidden" aria-haspopup="listbox" title="Choose project or folder for the new thread">
                 <span class="composer-workspace-name"></span><small>▾</small>
               </button>
@@ -270,6 +273,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=46"></script>
+  <script src="/app.js?v=47"></script>
 </body>
 </html>

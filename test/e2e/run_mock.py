@@ -36,6 +36,7 @@ SCENARIOS = [
     'test_markdown.py',
     'test_notice.py',
     'test_toast.py',
+    'test_model_select.py',
     'test_reconnect.py',
     'test_running_state.py',
     'test_stop.py',

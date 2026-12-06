@@ -808,6 +808,10 @@ async function api(req, res, pathname) {
   }
   if (pathname === '/api/session' && req.method === 'GET') return json(res, 200, { authenticated: true, workspaceRoot: WORKSPACE_ROOT });
   if (pathname === '/api/workspaces' && req.method === 'GET') return json(res, 200, { workspaces: listWorkspaces() });
+  if (pathname === '/api/models' && req.method === 'GET') {
+    const result = await bridge.request('model/list', { includeHidden: false });
+    return json(res, 200, result);
+  }
   if (pathname === '/api/projects' && req.method === 'GET') {
     const result = await bridge.request('project/list', {});
     return json(res, 200, result);
@@ -885,7 +889,7 @@ async function api(req, res, pathname) {
     const result = await bridge.request('thread/start', {
       cwd,
       ...(body.projectId ? { projectId: String(body.projectId).slice(0, 200) } : {}),
-      model: body.model || null,
+      model: typeof body.model === 'string' && body.model.trim() ? body.model.trim().slice(0, 200) : null,
       ...(permissions ? {
         approvalPolicy: permissions.approvalPolicy,
         approvalsReviewer: 'user',
@@ -963,6 +967,7 @@ async function api(req, res, pathname) {
       threadId,
       input,
       cwd,
+      model: typeof body.model === 'string' && body.model.trim() ? body.model.trim().slice(0, 200) : null,
       ...(permissions ? {
         approvalPolicy: permissions.approvalPolicy,
         approvalsReviewer: 'user',

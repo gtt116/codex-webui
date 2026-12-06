@@ -152,7 +152,8 @@ def main():
             const settings = document.querySelector('.composer-settings');
             const create = document.getElementById('save-project');
             const button = document.getElementById('composer-workspace');
-            const available = settings.clientWidth - create.offsetWidth - 8;
+            const model = document.getElementById('composer-model');
+            const available = settings.clientWidth - create.offsetWidth - (model ? model.offsetWidth : 0) - 24;
             return { button: button.offsetWidth, available };
         })()""")
         assert metrics['button'] / metrics['available'] >= 0.85, metrics
