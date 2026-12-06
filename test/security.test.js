@@ -321,6 +321,16 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(app, /const projectRoots = new Set\(\)/);
   assert.match(app, /if \(projectRoots\.has\(workspace\.path\)\) continue;/);
   assert.match(app, /a\.kind === 'project' \? 0 : 1/);
+  // Threads open paginated and page older turns in on scroll.
+  assert.match(server, /const THREAD_PAGE_SIZE = 30/);
+  assert.match(server, /thread\/turns\/list/);
+  assert.match(server, /itemsView: 'full'/);
+  assert.match(server, /threadTurnsMatch/);
+  assert.match(app, /olderByThread: new Map\(\)/);
+  assert.match(app, /function loadOlderTurns/);
+  assert.match(app, /function maybeLoadOlder/);
+  assert.match(app, /function prependTurns/);
+  assert.match(app, /function rememberThreadPage/);
   assert.match(app, /WORKSPACE_CHOICE_KEY/);
   assert.match(app, /function restoreWorkspaceChoice/);
   assert.match(html, /id="save-project"/);

@@ -100,7 +100,7 @@ def main():
         # 2) switch to a second thread (uncached), while reading this thread's
         #    history upstream (followOutput=false) — the switch must still land
         #    at the latest output instead of inheriting the old scroll offset.
-        browser.ev("document.getElementById('conversation').scrollTop = 0")
+        browser.ev("document.getElementById('conversation').scrollTop = 1000")
         browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
         click_row(browser, second_idx)
         deadline = time.time() + 5
@@ -114,7 +114,7 @@ def main():
         print('2. second thread opened, lands at latest output: PASS')
 
         # 2b) same check on the cached reopen path
-        browser.ev("document.getElementById('conversation').scrollTop = 0")
+        browser.ev("document.getElementById('conversation').scrollTop = 1000")
         browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
 
         # 3) reopen the first thread: cache hit renders synchronously —
@@ -129,7 +129,7 @@ def main():
         assert not browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'dimmed on cache hit'
         assert browser.ev("document.querySelectorAll('#thread-list button.thread-item.active').length") == 1
         restored = browser.ev("document.getElementById('conversation').scrollTop")
-        assert restored <= 1, f'cached reopen lost the reading position: {restored}'
+        assert 997 <= restored <= 1003, f'cached reopen lost the reading position: {restored}'
         assert not browser.ev("document.getElementById('jump-latest').classList.contains('hidden')")
         print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms, restored reading position: PASS')
 

@@ -49,14 +49,34 @@ function setStatus(thread, type) {
 }
 
 function historyFor(thread) {
-  const items = [];
+  const turns = [];
   for (let i = 0; i < HISTORY_PAIRS; i += 1) {
-    items.push({ type: 'userMessage', text: 'history user line ' + i });
-    items.push({ type: 'agentMessage', text: thread.title + ' reply ' + i });
+    turns.push({
+      id: 'hist-' + i,
+      status: 'completed',
+      items: [
+        { type: 'userMessage', text: 'history user line ' + i },
+        { type: 'agentMessage', text: thread.title + ' reply ' + i },
+      ],
+    });
   }
-  const list = [{ id: 'hist-' + thread.id, status: 'completed', items }];
-  if (thread.id === 'mock-t1') list.push({ id: 'active-' + thread.id, status: 'inProgress', items: [] });
-  return list;
+  if (thread.id === 'mock-t1') turns.push({ id: 'active-' + thread.id, status: 'inProgress', items: [] });
+  return turns;
+}
+
+function historyNow(thread) {
+  const turns = historyFor(thread);
+  if (thread && GROW_ON_RESYNC && (readCounts.get(thread.id) || 0) > 1) {
+    turns.push({
+      id: 'extra-turn',
+      status: 'completed',
+      items: [
+        { type: 'userMessage', text: 'new question' },
+        { type: 'agentMessage', text: 'new answer' },
+      ],
+    });
+  }
+  return turns;
 }
 
 function endTurn(threadId, status = 'completed') {
@@ -175,15 +195,22 @@ rl.on('line', (line) => {
       const thread = threads.find((entry) => entry.id === params.threadId);
       const count = (readCounts.get(params.threadId) || 0) + 1;
       readCounts.set(params.threadId, count);
-      let turns = thread ? historyFor(thread) : [];
-      if (thread && GROW_ON_RESYNC && count > 1) {
-        turns = turns.concat([{ id: 'extra-' + count, status: 'completed', items: [
-          { type: 'userMessage', text: 'new question ' + count },
-          { type: 'agentMessage', text: 'new answer ' + count },
-        ] }]);
-      }
+      const turns = params.includeTurns && thread ? historyNow(thread) : [];
       reply(message.id, {
         thread: thread ? { ...thread, turns } : { id: params.threadId, turns: [], status: { type: 'idle' } },
+      });
+      break;
+    }
+    case 'thread/turns/list': {
+      const thread = threads.find((entry) => entry.id === params.threadId);
+      const all = thread ? historyNow(thread) : [];
+      const start = params.cursor ? Math.max(0, Math.min(all.length, Number(params.cursor) || 0)) : all.length;
+      const limit = Math.max(1, Math.min(100, Number(params.limit) || 30));
+      const from = Math.max(0, start - limit);
+      reply(message.id, {
+        data: all.slice(from, start).reverse(),
+        nextCursor: from > 0 ? String(from) : null,
+        backwardsCursor: String(start),
       });
       break;
     }

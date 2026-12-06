@@ -51,6 +51,9 @@ const EXECUTION_MODE = 'full-access';
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 10;
 const MAX_GALLERY_FILES = 200;
+// Full-history thread/read is deprecated and multi-megabyte for long chats; the
+// UI opens the latest slice and pages older turns on scroll.
+const THREAD_PAGE_SIZE = 30;
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 const LOCAL_TOOL_BIN = process.env.LOCAL_TOOL_BIN || path.join(WORKSPACE_ROOT, '.local-bin');
 const LOCAL_GH_CONFIG = process.env.GH_CONFIG_DIR || path.join(WORKSPACE_ROOT, '.gh-config');
@@ -889,18 +892,50 @@ async function api(req, res, pathname) {
   }
   const threadMatch = pathname.match(/^\/api\/threads\/([^/]+)$/);
   if (threadMatch && req.method === 'GET') {
-    const params = { threadId: decodeURIComponent(threadMatch[1]), includeTurns: true };
+    const threadId = decodeURIComponent(threadMatch[1]);
     let result;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
-        result = await bridge.request('thread/read', params);
+        result = await bridge.request('thread/read', { threadId });
         break;
       } catch (error) {
         if (!/rollout.*empty|failed to load thread history/i.test(error.message) || attempt === 4) throw error;
         await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
       }
     }
-    return json(res, 200, result);
+    const thread = result.thread || result;
+    try {
+      const page = await bridge.request('thread/turns/list', {
+        threadId,
+        limit: THREAD_PAGE_SIZE,
+        sortDirection: 'desc',
+        itemsView: 'full',
+      });
+      const turns = [...(page.data || [])].reverse();
+      return json(res, 200, { thread: { ...thread, turns }, page: { backwardsCursor: page.nextCursor ?? null } });
+    } catch (error) {
+      // Older app-server builds without turn pagination: deprecated full read.
+      const full = await bridge.request('thread/read', { threadId, includeTurns: true });
+      return json(res, 200, { thread: full.thread || full, page: { backwardsCursor: null } });
+    }
+  }
+  const threadTurnsMatch = pathname.match(/^\/api\/threads\/([^/]+)\/turns$/);
+  if (threadTurnsMatch && req.method === 'GET') {
+    const params = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`).searchParams;
+    const threadId = decodeURIComponent(threadTurnsMatch[1]);
+    const cursor = String(params.get('cursor') || '').slice(0, 512) || null;
+    const limit = Math.min(100, Math.max(1, Number(params.get('limit')) || THREAD_PAGE_SIZE));
+    const result = await bridge.request('thread/turns/list', {
+      threadId,
+      cursor,
+      limit,
+      sortDirection: 'desc',
+      itemsView: 'full',
+    });
+    return json(res, 200, {
+      turns: [...(result.data || [])].reverse(),
+      backwardsCursor: result.nextCursor ?? null,
+    });
   }
   const messageMatch = pathname.match(/^\/api\/threads\/([^/]+)\/messages$/);
   if (messageMatch && req.method === 'POST') {

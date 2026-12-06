@@ -68,6 +68,8 @@ if ($('#composer-form')) {
     catchupTimers: [],
     lastEventAt: 0,
     lastPingAt: 0,
+    olderByThread: new Map(),
+    loadingOlder: false,
     sseConnectingSince: 0,
     awaitingTurn: false,
     stopArmTimer: null,
@@ -1984,6 +1986,39 @@ if ($('#composer-form')) {
     }
   }
 
+  function renderTurnItems(turn) {
+    state.progressGroup = null;
+    state.progressCount = 0;
+    for (const item of turn.items || []) {
+      const type = String(item.type || '').toLowerCase();
+      const phase = String(item.phase || '').toLowerCase();
+      const text = extractText(item);
+      const images = extractImages(item);
+      if (!text && !images.length) continue;
+      if (type.includes('user')) addMessage('user', text, false, images);
+      else if (phase === 'commentary') addProgressUpdate(text);
+      else if (type.includes('agent') || type.includes('assistant') || type === 'message') addMessage('assistant', text, false, images);
+    }
+  }
+
+  // History arrives in pages: thread.turns is the latest slice and
+  // olderByThread keeps turns prepended on demand.
+  function olderEntry(threadId = state.threadId) {
+    let entry = state.olderByThread.get(threadId);
+    if (!entry) {
+      entry = { turns: [], cursor: null };
+      state.olderByThread.set(threadId, entry);
+    }
+    return entry;
+  }
+
+  function rememberThreadPage(id, page) {
+    if (!page || page.backwardsCursor === undefined) return;
+    const entry = olderEntry(id);
+    entry.cursor = page.backwardsCursor;
+    while (state.olderByThread.size > 10) state.olderByThread.delete(state.olderByThread.keys().next().value);
+  }
+
   function renderHistory(thread) {
     const conversation = $('#conversation');
     conversation.replaceChildren();
@@ -1992,26 +2027,64 @@ if ($('#composer-form')) {
     state.streamingPhase = null;
     state.progressGroup = null;
     state.progressCount = 0;
-    const turns = thread.turns || [];
-    for (const turn of turns) {
-      state.progressGroup = null;
-      state.progressCount = 0;
-      for (const item of turn.items || []) {
-        const type = String(item.type || '').toLowerCase();
-        const phase = String(item.phase || '').toLowerCase();
-        const text = extractText(item);
-        const images = extractImages(item);
-        if (!text && !images.length) continue;
-        if (type.includes('user')) addMessage('user', text, false, images);
-        else if (phase === 'commentary') addProgressUpdate(text);
-        else if (type.includes('agent') || type.includes('assistant') || type === 'message') addMessage('assistant', text, false, images);
-      }
-    }
+    const entry = olderEntry();
+    const turns = [...entry.turns, ...(thread.turns || [])];
+    for (const turn of turns) renderTurnItems(turn);
     reapplyOptimisticUsers();
     state.historyFingerprint = historyFingerprint(thread);
     if (!conversation.children.length) addEvent('Thread opened', 'Earlier command details may not be retained by Codex');
     if (state.followOutput) scrollToLatest();
     else updateJumpButton();
+  }
+
+  function prependTurns(turns) {
+    const conversation = $('#conversation');
+    const before = conversation.scrollHeight;
+    const previous = conversation.children.length;
+    const follow = state.followOutput;
+    state.followOutput = false; // prepending history must never yank the view
+    for (const turn of turns) renderTurnItems(turn);
+    state.followOutput = follow;
+    const added = [...conversation.children].slice(previous);
+    for (let i = added.length - 1; i >= 0; i -= 1) conversation.insertBefore(added[i], conversation.firstChild);
+    conversation.scrollTop += conversation.scrollHeight - before;
+  }
+
+  async function loadOlderTurns() {
+    const entry = olderEntry();
+    if (!entry.cursor || state.loadingOlder) return false;
+    state.loadingOlder = true;
+    try {
+      const result = await request(`/api/threads/${encodeURIComponent(state.threadId)}/turns?cursor=${encodeURIComponent(entry.cursor)}&limit=30`);
+      const turns = Array.isArray(result.turns) ? result.turns : [];
+      entry.cursor = result.backwardsCursor || null;
+      if (!turns.length) return false;
+      entry.turns = turns.concat(entry.turns);
+      prependTurns(turns);
+      return true;
+    } finally {
+      state.loadingOlder = false;
+    }
+  }
+
+  async function maybeLoadOlder() {
+    if (state.loadingOlder || !state.threadId) return;
+    const conversation = $('#conversation');
+    if (conversation.scrollTop > 600) return;
+    await loadOlderTurns().catch((error) => toast(error.message, 'error'));
+  }
+
+  async function restoreReadingPosition(target) {
+    const conversation = $('#conversation');
+    const maxHeight = () => conversation.scrollHeight - conversation.clientHeight;
+    let guard = 0;
+    while (target > maxHeight() && guard < 30) {
+      guard += 1;
+      const loaded = await loadOlderTurns().catch(() => false);
+      if (!loaded) break;
+    }
+    conversation.scrollTop = Math.min(target, Math.max(0, maxHeight()));
+    updateJumpButton();
   }
 
   function finalizeStreamingMessage() {
@@ -2227,8 +2300,14 @@ if ($('#composer-form')) {
     if (restoreTop !== null) {
       requestAnimationFrame(() => {
         const conversation = $('#conversation');
-        conversation.scrollTop = Math.min(restoreTop, Math.max(0, conversation.scrollHeight - conversation.clientHeight));
-        updateJumpButton();
+        const maxHeight = Math.max(0, conversation.scrollHeight - conversation.clientHeight);
+        if (restoreTop <= maxHeight) {
+          conversation.scrollTop = restoreTop;
+          updateJumpButton();
+          return;
+        }
+        // The saved position lives in history that is not loaded yet.
+        restoreReadingPosition(restoreTop).catch(() => {});
       });
     }
   }
@@ -2264,6 +2343,7 @@ if ($('#composer-form')) {
       const result = await request(`/api/threads/${encodeURIComponent(id)}`);
       if (state.openToken !== token) return; // a newer click superseded this load
       const thread = result.thread || result;
+      rememberThreadPage(id, result.page);
       cacheThread(id, thread);
       applyThread(thread, id, forceLatest);
     } catch (error) {
@@ -3161,6 +3241,7 @@ if ($('#composer-form')) {
     state.followOutput = nearConversationBottom();
     rememberThreadScroll();
     updateJumpButton();
+    maybeLoadOlder();
   }, { passive: true });
   $('#jump-latest').addEventListener('click', () => scrollToLatest('smooth'));
   $('#activity-toggle').addEventListener('click', () => {

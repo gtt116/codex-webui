@@ -53,8 +53,19 @@ def main():
         assert maxv > 150, maxv
         browser.ev("document.getElementById('conversation').scrollTop = 0")
         browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
+        # Scrolling to the top pages in older turns; wait for that to settle,
+        # then the saved reading position is somewhere upstream, not the end.
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            if browser.ev("document.querySelectorAll('#conversation .message').length") >= 80:
+                break
+            time.sleep(0.15)
         time.sleep(0.4)
-        assert browser.ev("document.getElementById('conversation').scrollTop") == 0
+        reading = browser.ev("""(() => {
+            const c = document.getElementById('conversation');
+            return { top: Math.round(c.scrollTop), max: Math.round(c.scrollHeight - c.clientHeight) };
+        })()""")
+        assert reading['max'] > reading['top'] > 0, reading
 
         # Move to a clean new thread, then complete a background turn on thread 2.
         browser.new_thread()

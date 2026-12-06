@@ -28,6 +28,7 @@ SCENARIOS = [
     'test_mobile.py',
     'test_swipe.py',
     'test_thread_switch.py',
+    'test_thread_pagination.py',
     'test_scroll_memory.py',
     'test_queue.py',
     'test_project.py',
@@ -136,6 +137,7 @@ def main():
         # server.js splits CODEX_APP_SERVER_CMD on spaces, so keep 'node' on PATH here.
         'CODEX_APP_SERVER_CMD': f'node {os.path.join(HERE, "mock_app_server.js")}',
         'MOCK_CWD': workspace,
+        'MOCK_HISTORY': '40',
     })
 
     log = open(log_path, 'wb')
