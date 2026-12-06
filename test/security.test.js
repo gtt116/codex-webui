@@ -284,6 +284,14 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(html, /id="save-project"/);
   // The fallback grouping key uses cwd when a thread has no project.
   assert.match(app, /`c:\$\{cwd\}`/);
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  // Worktree threads badge the row instead of rendering a detached heading.
+  assert.match(app, /function pathBaseName/);
+  assert.match(app, /function threadWorktreeInfo/);
+  assert.match(app, /\.codex-webui-worktrees/);
+  assert.match(app, /if \(!group\.worktree\) appendThreadGroupLabel/);
+  assert.match(app, /badge\.className = 'thread-worktree'/);
+  assert.match(css, /\.thread-worktree/);
 });
 
 test('markdown renders GFM tables with alignment and escaped pipes', () => {

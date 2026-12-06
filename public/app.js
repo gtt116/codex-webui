@@ -922,6 +922,23 @@ if ($('#composer-form')) {
   }
 
   let threadRenderSignature = '';
+  // Threads created in a Git worktree carry the worktree path as their cwd.
+  // Show it as a badge on the row instead of a detached section heading.
+  const WORKTREE_PATH = /(?:^|\/)\.codex-webui-worktrees\/([^/]+)|(?:^|\/)\.codex\/worktrees\/[^/]+\/([^/]+)/i;
+
+  function threadWorktreeInfo(thread) {
+    const cwd = String(thread?.cwd || '').replace(/\\/g, '/');
+    const match = cwd.match(WORKTREE_PATH);
+    if (!match) return null;
+    const branch = thread?.gitInfo?.branch || '';
+    return { label: match[1] || match[2], title: branch ? cwd + '\n' + branch : cwd };
+  }
+
+  // Windows cwds use backslashes; both separators must yield a folder name.
+  function pathBaseName(value) {
+    return String(value || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || '';
+  }
+
   function threadGroupOf(thread) {
     if (thread.projectId) {
       const project = state.projects.find((entry) => entry.id === thread.projectId);
@@ -934,8 +951,9 @@ if ($('#composer-form')) {
     const cwd = thread.cwd || '';
     return {
       key: `c:${cwd}`,
-      label: cwd ? (cwd.split('/').filter(Boolean).pop() || cwd) : 'No folder',
+      label: cwd ? (pathBaseName(cwd) || cwd) : 'No folder',
       title: cwd || 'Threads without a working folder',
+      worktree: Boolean(threadWorktreeInfo(thread)),
     };
   }
 
@@ -965,6 +983,14 @@ if ($('#composer-form')) {
       title.append(activity);
     }
     title.append(titleText);
+    const worktree = threadWorktreeInfo(thread);
+    if (worktree) {
+      const badge = document.createElement('span');
+      badge.className = 'thread-worktree';
+      badge.textContent = worktree.label;
+      badge.title = worktree.title;
+      title.append(badge);
+    }
     const pinned = isThreadPinned(thread);
     const pin = document.createElement('span');
     pin.className = `pin-btn${pinned ? ' pinned' : ''}`;
@@ -1034,7 +1060,7 @@ if ($('#composer-form')) {
       for (const thread of pinned) appendThreadRow(list, thread);
     }
     for (const group of groups.values()) {
-      appendThreadGroupLabel(list, group.label, group.title);
+      if (!group.worktree) appendThreadGroupLabel(list, group.label, group.title);
       for (const thread of group.threads) appendThreadRow(list, thread);
     }
     if (!threads.length) {
