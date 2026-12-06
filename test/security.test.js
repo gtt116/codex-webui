@@ -186,6 +186,12 @@ test('background turn completion raises an in-app notice', () => {
   assert.match(app, /openThread\(threadId\)/);
   assert.match(html, /id="toasts"/);
   assert.match(css, /\.thread-notice/);
+  // Completion notices also chime and vibrate where supported.
+  assert.match(app, /function playNotifySound/);
+  assert.match(app, /function pulseNotify/);
+  assert.match(app, /navigator\.vibrate\?\.\(\[90, 50, 90\]\)/);
+  assert.match(app, /unlockNotifyAudio/);
+  assert.match(app, /const notices = \$\$\('#toasts \.thread-notice'\)/);
 });
 
 test('each thread remembers its last reading position', () => {

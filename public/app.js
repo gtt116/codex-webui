@@ -814,6 +814,58 @@ if ($('#composer-form')) {
   }
 
   const notifiedTurns = new Set();
+  let notifyAudio = null;
+
+  // Browsers only allow audio after a user gesture; arm the context on the
+  // first interaction and reuse it for later notifications.
+  function unlockNotifyAudio() {
+    if (notifyAudio) {
+      if (notifyAudio.state === 'suspended') notifyAudio.resume().catch(() => {});
+      return;
+    }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    try {
+      notifyAudio = new AudioCtor();
+    } catch {
+      notifyAudio = null;
+      return;
+    }
+    if (notifyAudio.state === 'suspended') notifyAudio.resume().catch(() => {});
+  }
+
+  function playNotifySound() {
+    if (!notifyAudio) unlockNotifyAudio();
+    if (!notifyAudio) return;
+    if (notifyAudio.state === 'suspended') notifyAudio.resume().catch(() => {});
+    try {
+      const now = notifyAudio.currentTime;
+      [880, 1174.66].forEach((frequency, index) => {
+        const osc = notifyAudio.createOscillator();
+        const gain = notifyAudio.createGain();
+        const start = now + index * 0.12;
+        osc.type = 'sine';
+        osc.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+        osc.connect(gain).connect(notifyAudio.destination);
+        osc.start(start);
+        osc.stop(start + 0.32);
+      });
+    } catch {
+      // Sound is best effort; a blocked audio context must not break the notice.
+    }
+  }
+
+  function pulseNotify() {
+    playNotifySound();
+    try {
+      navigator.vibrate?.([90, 50, 90]);
+    } catch {
+      // Vibration is unsupported on most desktop browsers.
+    }
+  }
 
   // In-app notice when a background thread finishes a turn.
   function notifyThreadFinished(threadId, params = {}) {
@@ -838,7 +890,8 @@ if ($('#composer-form')) {
       openThread(threadId);
     });
     $('#toasts').append(node);
-    const notices = $('#toasts .thread-notice');
+    pulseNotify();
+    const notices = $$('#toasts .thread-notice');
     while (notices.length > 4) notices.shift().remove();
     setTimeout(() => node.remove(), 12000);
   }
@@ -3053,6 +3106,8 @@ if ($('#composer-form')) {
       await queueFiles(files);
     }
   });
+  document.addEventListener('pointerdown', unlockNotifyAudio, { capture: true, once: true });
+  document.addEventListener('keydown', unlockNotifyAudio, { capture: true, once: true });
   $('#conversation').addEventListener('scroll', () => {
     state.followOutput = nearConversationBottom();
     rememberThreadScroll();

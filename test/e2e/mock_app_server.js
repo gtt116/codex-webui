@@ -97,6 +97,11 @@ function startTurn(threadId, input, turnId) {
     return;
   }
 
+  if (/notify-done/.test(text)) {
+    state.timer = setTimeout(() => endTurn(threadId, 'completed'), 700);
+    return;
+  }
+
   if (/echo webui-banner-e2e/.test(text)) {
     state.timer = setTimeout(() => {
       notify('item/started', {
