@@ -13,10 +13,11 @@
   <meta name="apple-mobile-web-app-title" content="Codex">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#0b0c0e">
+  <script src="/theme-init.js?v=2"></script>
   <link rel="stylesheet" href="/app.css?v=26">
   <script src="/viewport.js?v=5"></script>
 </head>
-<body data-theme="dark" data-accent="green">
+<body data-accent="green">
   <div class="shell">
     <aside class="sidebar" id="sidebar">
       <header class="brand-row">
@@ -211,6 +212,7 @@
             <select id="pref-theme">
               <option value="dark">Dark</option>
               <option value="light">Light</option>
+              <option value="auto">Auto (system)</option>
             </select>
           </label>
           <label class="prefs-field">
@@ -267,6 +269,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=27"></script>
+  <script src="/app.js?v=28"></script>
 </body>
 </html>

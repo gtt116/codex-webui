@@ -101,6 +101,11 @@ if ($('#composer-form')) {
     amtToolsEnabled: false,
     permissionMode: '',
   };
+  // Resolved once so the preference can follow live OS theme changes.
+  const SYSTEM_THEME_QUERY = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null;
+  const THEME_COLORS = { dark: '#0b0c0e', light: '#f4f5f8' };
   const CLI_ONLY = 'Available in the terminal CLI; its TUI flow is not exposed by app-server.';
   const WEBUI_COMMANDS = [
     { name: 'new', description: 'Start a new thread', action: () => newThread() },
@@ -447,9 +452,31 @@ if ($('#composer-form')) {
     savePrefs({ systemPrompt: text, systemPromptByWorkspace: map });
   }
 
+  function systemTheme() {
+    return SYSTEM_THEME_QUERY?.matches ? 'light' : 'dark';
+  }
+
+  function resolvedTheme(theme) {
+    return theme === 'auto' ? systemTheme() : (theme === 'light' ? 'light' : 'dark');
+  }
+
+  // Stored preference may be 'auto'; the body always carries a concrete theme
+  // so the CSS/accent rules and Mermaid keep working unchanged.
+  function applyTheme(theme) {
+    const resolved = resolvedTheme(theme);
+    document.body.dataset.theme = resolved;
+    document.documentElement.dataset.theme = resolved;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+  }
+
+  SYSTEM_THEME_QUERY?.addEventListener?.('change', () => {
+    if ((state.prefs || loadPrefs()).theme === 'auto') applyTheme('auto');
+  });
+
   function applyPrefsToUi() {
     const prefs = state.prefs || loadPrefs();
-    document.body.dataset.theme = prefs.theme === 'light' ? 'light' : 'dark';
+    applyTheme(prefs.theme);
     document.body.dataset.accent = ['green', 'blue', 'purple', 'gold'].includes(prefs.accent) ? prefs.accent : 'green';
     document.body.dataset.density = prefs.density === 'compact' ? 'compact' : 'comfortable';
     state.followOutput = prefs.autoScroll !== false;
@@ -3133,7 +3160,7 @@ if ($('#composer-form')) {
     refreshAmtStatus().catch((e) => toast(e.message, 'error'));
   });
   $('#pref-theme')?.addEventListener('change', () => {
-    document.body.dataset.theme = $('#pref-theme').value === 'light' ? 'light' : 'dark';
+    applyTheme($('#pref-theme').value);
   });
   $('#pref-accent')?.addEventListener('change', () => {
     document.body.dataset.accent = $('#pref-accent').value || 'green';

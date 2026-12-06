@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+const themeInit = fs.readFileSync(path.join(root, 'public/theme-init.js'), 'utf8');
 
 test('server binds to an explicitly configured host and never exposes App Server directly', () => {
   assert.match(server, /server\.listen\(PORT, HOST/);
@@ -133,6 +134,22 @@ test('preferences, usage state, and AMT bridge surfaces exist', () => {
   assert.match(server, /pathname === '\/api\/amt\/connect'/);
   assert.match(server, /systemPrompt/);
   assert.match(server, /amtToolsEnabled/);
+});
+
+test('theme setting can follow the system color scheme', () => {
+  assert.match(html, /<option value="auto">Auto \(system\)<\/option>/);
+  // Pre-paint script resolves the preference before CSS paints.
+  assert.match(html, /theme-init\.js/);
+  assert.doesNotMatch(html, /<body data-theme=/);
+  assert.match(app, /prefers-color-scheme: light/);
+  assert.match(app, /function systemTheme\(\)/);
+  assert.match(app, /function applyTheme\(theme\)/);
+  assert.match(app, /theme === 'auto' \? systemTheme\(\) : /);
+  assert.match(app, /SYSTEM_THEME_QUERY\?\.addEventListener/);
+  assert.match(app, /document\.documentElement\.dataset\.theme = resolved/);
+  assert.match(themeInit, /prefs\.theme === 'auto'/);
+  assert.match(themeInit, /prefers-color-scheme: light/);
+  assert.match(themeInit, /addEventListener\('change', apply\)/);
 });
 
 test('Codex account weekly/rolling rate limits are exposed and rendered', () => {
