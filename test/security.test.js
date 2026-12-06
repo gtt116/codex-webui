@@ -178,6 +178,16 @@ test('UI keeps approval controls visible and does not load third-party scripts',
   assert.doesNotMatch(html, /<script[^>]+https?:/);
 });
 
+test('background turn completion raises an in-app notice', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  assert.match(app, /function notifyThreadFinished/);
+  assert.match(app, /if \(eventThreadId !== state\.threadId\) notifyThreadFinished/);
+  assert.match(app, /const notifiedTurns = new Set\(\)/);
+  assert.match(app, /openThread\(threadId\)/);
+  assert.match(html, /id="toasts"/);
+  assert.match(css, /\.thread-notice/);
+});
+
 test('each thread remembers its last reading position', () => {
   assert.match(app, /threadScrollPositions: new Map\(\)/);
   assert.match(app, /function rememberThreadScroll/);

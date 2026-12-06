@@ -813,6 +813,36 @@ if ($('#composer-form')) {
     setTimeout(() => node.remove(), 5000);
   }
 
+  const notifiedTurns = new Set();
+
+  // In-app notice when a background thread finishes a turn.
+  function notifyThreadFinished(threadId, params = {}) {
+    const turnId = params.turn?.id || params.turnId || '';
+    const key = threadId + ':' + turnId;
+    if (notifiedTurns.has(key)) return;
+    notifiedTurns.add(key);
+    if (notifiedTurns.size > 200) notifiedTurns.delete(notifiedTurns.values().next().value);
+    const listed = state.threads.find((thread) => thread.id === threadId);
+    const title = listed ? threadTitle(listed) : 'Background thread';
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'toast thread-notice';
+    node.title = 'Open thread';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Task finished';
+    const name = document.createElement('span');
+    name.textContent = title;
+    node.append(heading, name);
+    node.addEventListener('click', () => {
+      node.remove();
+      openThread(threadId);
+    });
+    $('#toasts').append(node);
+    const notices = $('#toasts .thread-notice');
+    while (notices.length > 4) notices.shift().remove();
+    setTimeout(() => node.remove(), 12000);
+  }
+
   function setConnected(connected, label = connected ? 'Codex connected' : 'Reconnecting') {
     $('#connection-dot').classList.toggle('online', connected);
     $('#connection-label').textContent = label;
@@ -2487,6 +2517,7 @@ if ($('#composer-form')) {
       setCompacting(eventThreadId, false);
       renderThreads();
       updateRunStatus();
+      if (eventThreadId !== state.threadId) notifyThreadFinished(eventThreadId, params);
     }
     // New Thread has no threadId: foreign item/turn events must not drive
     // its running state or render into its (empty) conversation.
