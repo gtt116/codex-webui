@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import Browser
 
 THREAD_ID = 'e2e-worktree-thread'
+WS_ROOT = os.environ.get('E2E_WORKSPACE_ROOT', '/disk1')
+WORKTREE_ROOT = os.path.join(WS_ROOT, '.codex-webui-worktrees')
 
 
 def wait_for(browser, expression, timeout=8, interval=0.1):
@@ -28,7 +30,7 @@ def wait_for(browser, expression, timeout=8, interval=0.1):
 
 
 def make_repository():
-    root = pathlib.Path(tempfile.mkdtemp(prefix='codex-webui-git-', dir='/disk1'))
+    root = pathlib.Path(tempfile.mkdtemp(prefix='codex-webui-git-', dir=WS_ROOT))
     subprocess.run(['git', '-C', str(root), 'init', '-q', '-b', 'main'], check=True)
     subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'e2e@example.com'], check=True)
     subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'Codex WebUI e2e'], check=True)
@@ -135,10 +137,10 @@ def main():
         assert posts[-1]['body']['cwd'] == str(repository), posts
         assert posts[-1]['body']['branch'] == 'main', posts
 
-        wait_for(browser, "document.getElementById('thread-path').textContent.startsWith('/disk1/.codex-webui-worktrees/')")
+        wait_for(browser, "document.getElementById('thread-path').textContent.startsWith(" + json.dumps(WORKTREE_ROOT) + ")")
         label = browser.ev("document.querySelector('.composer-workspace-name').textContent")
         worktree_path = browser.ev("document.getElementById('thread-path').textContent")
-        assert worktree_path.startswith('/disk1/.codex-webui-worktrees/'), worktree_path
+        assert worktree_path.startswith(WORKTREE_ROOT), worktree_path
         assert '/.git' not in worktree_path
         assert pathlib.Path(worktree_path).exists(), worktree_path
         assert (pathlib.Path(worktree_path) / 'README.md').exists(), worktree_path

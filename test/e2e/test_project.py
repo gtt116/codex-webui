@@ -2,12 +2,16 @@
 """Projects: cwd/project grouping, create-from-folder, and projectId on new threads.
 Project and thread-creation endpoints are fetch-mocked; no real threads are made."""
 
+import json
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import Browser, WEBUI_URL
+
+WS_ROOT = os.environ.get('E2E_WORKSPACE_ROOT', '/disk1')
+WEBUI_PROBE = os.path.join(WS_ROOT, 'webui-probe')
 
 MOCK = r"""(() => {
   window.__projectMock = { calls: [], project: null };
@@ -111,7 +115,7 @@ def main():
         })()""")
         time.sleep(0.4)
         assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'webui-probe'
-        assert browser.ev("document.getElementById('thread-path').textContent") == '/disk1/webui-probe'
+        assert browser.ev("document.getElementById('thread-path').textContent") == WEBUI_PROBE
 
         # 2a) the choice is remembered across a reload (not reset to the root)
         browser.goto(WEBUI_URL + '/', 3)
@@ -121,7 +125,7 @@ def main():
         assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'webui-probe', 'choice not remembered'
         browser.ev("document.getElementById('new-thread').click()")
         time.sleep(0.4)
-        assert browser.ev("document.getElementById('thread-path').textContent") == '/disk1/webui-probe', 'new thread did not use the choice'
+        assert browser.ev("document.getElementById('thread-path').textContent") == WEBUI_PROBE, 'new thread did not use the choice'
         print('2a. composer fuzzy search and remembered selection: PASS')
         browser.ev(MOCK)
 
@@ -134,7 +138,7 @@ def main():
         posts = calls(browser, '/api/projects', 'POST')
         assert posts, 'no POST to /api/projects'
         assert posts[0]['body'].get('name') == 'e2e-project', posts[0]['body']
-        assert posts[0]['body'].get('root', '').endswith('/webui-probe'), posts[0]['body']
+        assert os.path.normcase(os.path.normpath(posts[0]['body'].get('root', ''))) == os.path.normcase(os.path.normpath(WEBUI_PROBE)), posts[0]['body']
         deadline = time.time() + 3
         while time.time() < deadline and browser.ev("document.querySelector('.composer-workspace-name').textContent") != 'e2e-project':
             time.sleep(0.1)
@@ -164,19 +168,19 @@ def main():
         deadline = time.time() + 3
         while time.time() < deadline and not browser.ev("!!document.querySelector('#composer-workspace-results .workspace-result span')"):
             time.sleep(0.1)
-        roots = browser.ev(r"""(() => [...document.querySelectorAll('#composer-workspace-results .workspace-result')]
-            .map((row) => ({
+        roots = browser.ev(f"""(() => [...document.querySelectorAll('#composer-workspace-results .workspace-result')]
+            .map((row) => ({{
                 name: row.querySelector('span').textContent,
                 kind: row.querySelector('small').textContent,
                 path: row.querySelector('small').title,
-            }))
-            .filter((row) => row.path === '/disk1/webui-probe'))()""")
+            }}))
+            .filter((row) => row.path === {json.dumps(WEBUI_PROBE)}))()""")
         assert len(roots) == 1, f'project root duplicated: {roots}'
         assert roots[0]['kind'] == 'project', roots
-        browser.ev("""(() => {
+        browser.ev(f"""(() => {{
             const rows = [...document.querySelectorAll('#composer-workspace-results .workspace-result')];
-            rows.find((r) => r.querySelector('small').title === '/disk1/webui-probe')?.click();
-        })()""")
+            rows.find((r) => r.querySelector('small').title === {json.dumps(WEBUI_PROBE)})?.click();
+        }})()""")
         time.sleep(0.3)
         assert browser.ev("document.getElementById('composer-workspace-popover').classList.contains('hidden')"), 'popover stayed open'
         assert browser.ev("document.querySelector('.composer-workspace-name').textContent") == 'e2e-project'
@@ -206,7 +210,7 @@ def main():
         creates = calls(browser, '/api/threads', 'POST')
         assert creates, 'no thread was created'
         assert creates[0]['body'].get('projectId') == 'e2e-project-id', creates[0]['body']
-        assert creates[0]['body'].get('cwd', '').endswith('/webui-probe'), creates[0]['body']
+        assert os.path.normcase(os.path.normpath(creates[0]['body'].get('cwd', ''))) == os.path.normcase(os.path.normpath(WEBUI_PROBE)), creates[0]['body']
         sends = calls(browser, '/api/threads/e2e-fake-thread/messages', 'POST')
         assert sends, 'message was not sent to the created thread'
         queued = [c for c in browser.ev('window.__projectMock.calls') if c['method'] == 'POST' and '/queue' in c['url']]

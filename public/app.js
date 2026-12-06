@@ -1018,9 +1018,13 @@ if ($('#composer-form')) {
     return { label: match[1] || match[2], title: branch ? cwd + '\n' + branch : cwd };
   }
 
-  // Windows cwds use backslashes; both separators must yield a folder name.
+  // Windows paths use backslashes; normalize both separators everywhere.
+  function pathParts(value) {
+    return String(value || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  }
+
   function pathBaseName(value) {
-    return String(value || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || '';
+    return pathParts(value).pop() || '';
   }
 
   function threadGroupOf(thread) {
@@ -2831,7 +2835,7 @@ if ($('#composer-form')) {
       });
       const worktree = result.worktree;
       if (!worktree?.path) throw new Error('Codex WebUI did not return a worktree path');
-      const repositoryName = (worktree.root || state.cwd).split('/').filter(Boolean).pop() || 'repository';
+      const repositoryName = pathBaseName(worktree.root || state.cwd) || 'repository';
       setWorkspaceChoice({
         path: worktree.path,
         name: `${repositoryName}/${worktree.branch}`,
@@ -2893,7 +2897,7 @@ if ($('#composer-form')) {
       const label = document.createElement('span');
       label.textContent = entry.name;
       const kind = document.createElement('small');
-      kind.textContent = entry.kind === 'project' ? 'project' : (entry.path.split('/').filter(Boolean).slice(-2, -1).pop() || 'folder');
+      kind.textContent = entry.kind === 'project' ? 'project' : (pathParts(entry.path).slice(-2, -1).pop() || 'folder');
       kind.title = entry.path;
       button.append(label, kind);
       button.addEventListener('click', () => {
@@ -3153,7 +3157,7 @@ if ($('#composer-form')) {
     const root = state.cwd;
     if (!root) return;
     if (state.workspaceChoice?.projectId) return toast('This folder is already a project');
-    const fallback = root.split('/').filter(Boolean).pop() || 'Project';
+    const fallback = pathBaseName(root) || 'Project';
     const name = window.prompt('Project name', fallback);
     if (name == null || !name.trim()) return;
     try {

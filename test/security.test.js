@@ -321,6 +321,7 @@ test('threads group by Codex project and new threads can join one', () => {
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   // Worktree threads badge the row instead of rendering a detached heading.
   assert.match(app, /function pathBaseName/);
+  assert.match(app, /const repositoryName = pathBaseName/);
   assert.match(app, /function threadWorktreeInfo/);
   assert.match(app, /\.codex-webui-worktrees/);
   assert.match(app, /if \(!group\.worktree\) appendThreadGroupLabel/);

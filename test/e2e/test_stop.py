@@ -81,10 +81,12 @@ def main():
         arm_stop(browser)
         colors = browser.ev("""(() => {
             const b = document.getElementById('interrupt');
+            const prev = document.body.dataset.theme;
+            document.body.dataset.theme = 'dark';
             const dark = getComputedStyle(b).backgroundColor;
             document.body.dataset.theme = 'light';
             const light = getComputedStyle(b).backgroundColor;
-            document.body.dataset.theme = 'dark';
+            document.body.dataset.theme = prev;
             return {dark, light};
         })()""")
         assert colors['dark'] != colors['light'], colors

@@ -41,7 +41,7 @@ def main():
         time.sleep(0.8)
         st = banner()
         assert not st['hidden'] and st['isRunning'] and st['text'], st
-        assert st['anim'] == 'pulse' and st['pointer'] == 'none', st
+        assert st['anim'] == 'pulse' and st['pointer'] == 'auto', st
         conv = browser.ev("""(() => {
             const c = document.getElementById('conversation').getBoundingClientRect();
             return {x: Math.round(c.x), w: Math.round(c.width), bottom: Math.round(c.bottom)};
@@ -54,10 +54,12 @@ def main():
         colors = browser.ev("""(() => {
             const b = document.getElementById('running-banner');
             const grab = () => ({bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color});
+            const prev = document.body.dataset.theme;
+            document.body.dataset.theme = 'dark';
             const dark = grab();
             document.body.dataset.theme = 'light';
             const light = grab();
-            document.body.dataset.theme = 'dark';
+            document.body.dataset.theme = prev;
             return {dark, light};
         })()""")
         assert colors['dark']['bg'] != colors['light']['bg'], colors

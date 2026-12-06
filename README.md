@@ -129,6 +129,8 @@ npm run test:e2e  # browser e2e; needs a running WebUI + password file + Chrome 
 
 E2E environment: `WEBUI_URL` (default `http://127.0.0.1:8899`), `WEBUI_PASSWORD_FILE`, `CHROME_BIN`. `E2E_UI_ONLY=1` skips the scenarios that start real daemon turns.
 
+Mock runner (no password, no real turns): `python test/e2e/run_mock.py` starts a throwaway 8899 instance backed by `test/e2e/mock_app_server.js` and runs every scenario. It generates a test-only password and workspace automatically.
+
 The `protocol/` directory can be regenerated for the installed Codex version and is intentionally ignored by Git:
 
 ```bash

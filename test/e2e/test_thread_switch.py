@@ -128,8 +128,10 @@ def main():
         assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill shown on cache hit'
         assert not browser.ev("document.getElementById('main-pane').classList.contains('is-loading')"), 'dimmed on cache hit'
         assert browser.ev("document.querySelectorAll('#thread-list button.thread-item.active').length") == 1
-        assert wait_at_bottom(browser), 'cached reopen did not land at the latest output'
-        print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms, at latest output: PASS')
+        restored = browser.ev("document.getElementById('conversation').scrollTop")
+        assert restored <= 1, f'cached reopen lost the reading position: {restored}'
+        assert not browser.ev("document.getElementById('jump-latest').classList.contains('hidden')")
+        print(f'3. reopen first thread (cache hit): rendered in {elapsed:.0f}ms, restored reading position: PASS')
 
         # 4) background reconcile settles without disturbing the view
         time.sleep(1.5)
