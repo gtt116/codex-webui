@@ -35,6 +35,23 @@ def wait_at_bottom(browser, timeout=2.5):
     return False
 
 
+def set_scroll_top(browser, top):
+    """Wait for the offset to settle; a queued latest-output scroll must not
+    overwrite the reading position that the next switch is about to save."""
+    browser.ev("document.getElementById('conversation').scrollTop = %d;"
+               "document.getElementById('conversation').dispatchEvent(new Event('scroll'));" % top)
+    deadline = time.time() + 1
+    while time.time() < deadline:
+        current = browser.ev("document.getElementById('conversation').scrollTop")
+        if abs(current - top) <= 2:
+            time.sleep(0.1)
+            if abs(browser.ev("document.getElementById('conversation').scrollTop") - top) <= 2:
+                return
+        time.sleep(0.05)
+    current = browser.ev("document.getElementById('conversation').scrollTop")
+    raise AssertionError(f'scroll position did not settle at {top}: {current}')
+
+
 def click_row(browser, idx):
     browser.ev(f'window.__row = {idx}')
     browser.ev("""(() => {
@@ -95,13 +112,13 @@ def main():
             time.sleep(0.1)
         assert conversation_ready(browser), 'first open never rendered'
         assert browser.ev("document.getElementById('thread-loading').classList.contains('hidden')"), 'loading pill never cleared'
+        assert wait_at_bottom(browser), 'first open did not land at latest output'
         print('1. first open: header instant, loading pill + dim while fetching, then cleared: PASS')
 
         # 2) switch to a second thread (uncached), while reading this thread's
         #    history upstream (followOutput=false) — the switch must still land
         #    at the latest output instead of inheriting the old scroll offset.
-        browser.ev("document.getElementById('conversation').scrollTop = 1000")
-        browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
+        set_scroll_top(browser, 1000)
         click_row(browser, second_idx)
         deadline = time.time() + 5
         while time.time() < deadline and topbar(browser) != second:
@@ -114,8 +131,7 @@ def main():
         print('2. second thread opened, lands at latest output: PASS')
 
         # 2b) same check on the cached reopen path
-        browser.ev("document.getElementById('conversation').scrollTop = 1000")
-        browser.ev("document.getElementById('conversation').dispatchEvent(new Event('scroll'))")
+        set_scroll_top(browser, 1000)
 
         # 3) reopen the first thread: cache hit renders synchronously —
         #    title AND conversation content within 100ms, no 1s fetch stall.

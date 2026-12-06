@@ -54,6 +54,9 @@ const MAX_GALLERY_FILES = 200;
 // Full-history thread/read is deprecated and multi-megabyte for long chats; the
 // UI opens the latest slice and pages older turns on scroll.
 const THREAD_PAGE_SIZE = 30;
+// Thread reads are UI-blocking; do not let a stalled app-server request pin the loading state for two minutes.
+const REQUEST_TIMEOUT_MS = 120000;
+const THREAD_RPC_TIMEOUT_MS = Math.min(REQUEST_TIMEOUT_MS, Math.max(50, Number(process.env.THREAD_RPC_TIMEOUT_MS) || 20000));
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 const LOCAL_TOOL_BIN = process.env.LOCAL_TOOL_BIN || path.join(WORKSPACE_ROOT, '.local-bin');
 const LOCAL_GH_CONFIG = process.env.GH_CONFIG_DIR || path.join(WORKSPACE_ROOT, '.gh-config');
@@ -446,13 +449,13 @@ class CodexBridge {
     broadcast({ type: 'codex_event', event: message });
   }
 
-  rawRequest(method, params = {}) {
+  rawRequest(method, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pending.delete(String(id));
-        reject(new Error(`Codex request timed out: ${method}`));
-      }, 120000);
+        reject(Object.assign(new Error(`Codex request timed out: ${method}`), { status: 504 }));
+      }, timeoutMs);
       this.pending.set(String(id), {
         resolve: (value) => { clearTimeout(timeout); resolve(value); },
         reject: (error) => { clearTimeout(timeout); reject(error); },
@@ -461,9 +464,9 @@ class CodexBridge {
     });
   }
 
-  async request(method, params = {}) {
+  async request(method, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     await this.ready;
-    return this.rawRequest(method, params);
+    return this.rawRequest(method, params, timeoutMs);
   }
 
   respond(id, result) {
@@ -907,7 +910,7 @@ async function api(req, res, pathname) {
     let result;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
-        result = await bridge.request('thread/read', { threadId });
+        result = await bridge.request('thread/read', { threadId }, THREAD_RPC_TIMEOUT_MS);
         break;
       } catch (error) {
         if (!/rollout.*empty|failed to load thread history/i.test(error.message) || attempt === 4) throw error;
@@ -921,12 +924,12 @@ async function api(req, res, pathname) {
         limit: THREAD_PAGE_SIZE,
         sortDirection: 'desc',
         itemsView: 'full',
-      });
+      }, THREAD_RPC_TIMEOUT_MS);
       const turns = [...(page.data || [])].reverse();
       return json(res, 200, { thread: { ...thread, turns }, page: { backwardsCursor: page.nextCursor ?? null } });
     } catch (error) {
       // Older app-server builds without turn pagination: deprecated full read.
-      const full = await bridge.request('thread/read', { threadId, includeTurns: true });
+      const full = await bridge.request('thread/read', { threadId, includeTurns: true }, THREAD_RPC_TIMEOUT_MS);
       return json(res, 200, { thread: full.thread || full, page: { backwardsCursor: null } });
     }
   }
@@ -942,7 +945,7 @@ async function api(req, res, pathname) {
       limit,
       sortDirection: 'desc',
       itemsView: 'full',
-    });
+    }, THREAD_RPC_TIMEOUT_MS);
     return json(res, 200, {
       turns: [...(result.data || [])].reverse(),
       backwardsCursor: result.nextCursor ?? null,

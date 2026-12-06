@@ -27,6 +27,14 @@ for (let i = 1; i <= THREAD_COUNT; i += 1) {
     section: i === 2 ? { name: 'Pinned' } : null,
   });
 }
+threads.push({
+  id: 'mock-timeout',
+  title: 'Mock timeout thread',
+  preview: 'thread read never returns in time',
+  cwd: cwds[0],
+  status: { type: 'idle' },
+  updatedAt: now - 30,
+});
 
 let seq = 1;
 const turns = new Map();
@@ -199,6 +207,10 @@ rl.on('line', (line) => {
       break;
     case 'thread/read': {
       const thread = threads.find((entry) => entry.id === params.threadId);
+      if (params.threadId === 'mock-timeout') {
+        setTimeout(() => reply(message.id, { thread: { ...thread, turns: [] } }), 500);
+        return;
+      }
       const count = (readCounts.get(params.threadId) || 0) + 1;
       readCounts.set(params.threadId, count);
       const turns = params.includeTurns && thread ? historyNow(thread) : [];

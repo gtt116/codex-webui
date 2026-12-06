@@ -29,6 +29,7 @@ SCENARIOS = [
     'test_swipe.py',
     'test_thread_switch.py',
     'test_thread_pagination.py',
+    'test_thread_timeout.py',
     'test_scroll_memory.py',
     'test_queue.py',
     'test_project.py',
@@ -109,6 +110,7 @@ def main():
     # Refuse to reuse an unrelated server on this port (it would break login).
     import socket
     probe = socket.socket()
+    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         probe.bind((HOST, PORT))
     except OSError:
@@ -140,6 +142,8 @@ def main():
         'CODEX_APP_SERVER_CMD': f'node {os.path.join(HERE, "mock_app_server.js")}',
         'MOCK_CWD': workspace,
         'MOCK_HISTORY': '40',
+        # Mock responses are immediate; only mock-timeout intentionally stalls.
+        'THREAD_RPC_TIMEOUT_MS': '100',
     })
 
     log = open(log_path, 'wb')

@@ -48,6 +48,17 @@ test('state-changing requests enforce same-origin checks', () => {
   assert.match(server, /Origin rejected/);
 });
 
+test('thread reads use a bounded RPC timeout', () => {
+  assert.match(server, /const REQUEST_TIMEOUT_MS = 120000/);
+  assert.match(server, /const THREAD_RPC_TIMEOUT_MS = Math\.min\(REQUEST_TIMEOUT_MS, Math\.max\(50, Number\(process\.env\.THREAD_RPC_TIMEOUT_MS\) \|\| 20000\)\)/);
+  assert.match(server, /rawRequest\(method, params = \{\}, timeoutMs = REQUEST_TIMEOUT_MS\)/);
+  assert.match(server, /status: 504/);
+  assert.match(server, /request\(method, params = \{\}, timeoutMs = REQUEST_TIMEOUT_MS\)/);
+  assert.match(server, /bridge\.request\('thread\/read', \{ threadId \}, THREAD_RPC_TIMEOUT_MS\)/);
+  assert.match(server, /thread\/turns\/list', \{[\s\S]*?\}, THREAD_RPC_TIMEOUT_MS\)/);
+  assert.match(server, /thread\/read', \{ threadId, includeTurns: true \}, THREAD_RPC_TIMEOUT_MS\)/);
+});
+
 test('workspaces are constrained to the configured workspace roots', () => {
   assert.match(server, /const WORKSPACE_ROOTS/);
   assert.match(server, /WORKSPACE_ROOTS\.some\(/);
