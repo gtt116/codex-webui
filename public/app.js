@@ -51,6 +51,7 @@ if ($('#composer-form')) {
     pendingApproval: null,
     threads: [],
     activeThreadIds: new Set(),
+    compactingThreads: new Set(),
     attachments: [],
     followOutput: true,
     activityEntries: new Map(),
@@ -232,6 +233,7 @@ if ($('#composer-form')) {
     try {
       if (command.threadAction) {
         await runThreadAction(command.threadAction);
+        if (command.threadAction === 'compact') setCompacting(state.threadId, true);
         toast(command.threadAction === 'compact' ? 'Compaction started' : 'Review started');
       } else {
         await command.action();
@@ -731,6 +733,8 @@ if ($('#composer-form')) {
       updateActivity(item.id, { title: `${item.server || 'MCP'} · ${item.tool || 'tool'}`, detail: JSON.stringify(item.arguments || {}, null, 2), status });
     } else if (item.type === 'webSearch') {
       updateActivity(item.id, { title: 'Searching the web', detail: item.query || '', status });
+    } else if (item.type === 'contextCompaction') {
+      updateActivity(item.id, { title: 'Compacting context', detail: 'Summarizing the conversation to free context.', kind: 'reasoning', status });
     } else if (!['agentMessage', 'userMessage'].includes(item.type)) {
       updateActivity(item.id, { title: String(item.type || 'Working').replace(/([a-z])([A-Z])/g, '$1 $2'), detail: '', status });
     }
@@ -800,11 +804,13 @@ if ($('#composer-form')) {
 
   function updateRunStatus() {
     const currentRunning = state.threadId && state.activeThreadIds.has(state.threadId);
+    const compacting = Boolean(state.threadId && state.compactingThreads.has(state.threadId));
     const backgroundCount = [...state.activeThreadIds].filter((id) => id !== state.threadId).length;
     const pill = $('#run-status');
     // The dot tracks THIS chat; background fleet activity stays informational.
-    pill.classList.toggle('online', Boolean(currentRunning));
-    if (currentRunning) pill.lastChild.textContent = ' Working in this chat';
+    pill.classList.toggle('online', Boolean(currentRunning || compacting));
+    if (compacting) pill.lastChild.textContent = ' Compacting context';
+    else if (currentRunning) pill.lastChild.textContent = ' Working in this chat';
     else if (backgroundCount) pill.lastChild.textContent = ` ${backgroundCount} running in background`;
     else pill.lastChild.textContent = ' Ready';
     // Matches the rail's "Working now" label: this chat only, not the fleet.
@@ -817,10 +823,23 @@ if ($('#composer-form')) {
     localStorage.setItem('codex-webui-activity-panel', open ? 'open' : 'closed');
   }
 
+  function setCompacting(threadId, compacting) {
+    if (!threadId) return;
+    if (compacting) state.compactingThreads.add(threadId);
+    else state.compactingThreads.delete(threadId);
+    if (threadId === state.threadId) {
+      updateRunStatus();
+      if (state.running) setRunUi(true);
+    }
+  }
+
   function setRunUi(running) {
     $('#interrupt').classList.toggle('hidden', !running);
     $('#running-banner').classList.toggle('hidden', !running);
-    if (running) $('#running-status').textContent = 'Codex is working…';
+    if (running) {
+      const compacting = state.threadId && state.compactingThreads.has(state.threadId);
+      $('#running-status').textContent = compacting ? 'Codex is compacting context\u2026' : 'Codex is working\u2026';
+    }
     $('.workspace').classList.toggle('is-running', running);
   }
 
@@ -2301,7 +2320,7 @@ if ($('#composer-form')) {
     const eventThreadId = params.threadId || params.thread?.id || params.turn?.threadId;
     if (method === 'thread/status/changed' && params.threadId) {
       if (params.status?.type === 'active') state.activeThreadIds.add(params.threadId);
-      else state.activeThreadIds.delete(params.threadId);
+      else { state.activeThreadIds.delete(params.threadId); state.compactingThreads.delete(params.threadId); }
       const listed = state.threads.find((thread) => thread.id === params.threadId);
       if (listed) listed.status = params.status;
       renderThreads();
@@ -2318,6 +2337,10 @@ if ($('#composer-form')) {
         }
       }
     }
+    if (method === 'thread/compacted' && eventThreadId) {
+      // Deprecated notification, kept for older app-server builds.
+      setCompacting(eventThreadId, false);
+    }
     if (method === 'thread/queue/changed') {
       const queueThreadId = params.threadId || params.thread?.id;
       if (queueThreadId === state.threadId) refreshThreadQueue();
@@ -2329,6 +2352,7 @@ if ($('#composer-form')) {
     }
     if (method === 'turn/completed' && eventThreadId) {
       state.activeThreadIds.delete(eventThreadId);
+      state.compactingThreads.delete(eventThreadId);
       renderThreads();
       updateRunStatus();
     }
@@ -2366,9 +2390,10 @@ if ($('#composer-form')) {
       if (phase !== 'commentary') state.pendingAssistantText = state.streamingNode.textContent;
       if (state.followOutput) scrollToLatest();
     } else if (method === 'item/started') {
-      setRunning(true);
       const item = params.item || {};
       const type = String(item.type || '').toLowerCase();
+      if (type.includes('contextcompaction')) setCompacting(eventThreadId, true);
+      setRunning(true);
       if (item.id) state.itemPhases.set(item.id, String(item.phase || '').toLowerCase());
       if ((type.includes('agentmessage') || type.includes('assistant'))
           && state.streamingNode && item.id && state.streamingItemId && item.id !== state.streamingItemId) {
@@ -2379,6 +2404,7 @@ if ($('#composer-form')) {
       const item = params.item || {};
       renderActivityItem(item, true);
       const type = String(item.type || '').toLowerCase();
+      if (type.includes('contextcompaction')) setCompacting(eventThreadId, false);
       const phase = String(item.phase || state.itemPhases.get(item.id) || '').toLowerCase();
       if ((type.includes('agentmessage') || type.includes('assistant')) && state.streamingNode
           && (!item.id || !state.streamingItemId || item.id === state.streamingItemId)) {

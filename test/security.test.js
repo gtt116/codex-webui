@@ -288,6 +288,12 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(app, /`c:\$\{cwd\}`/);
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   // Worktree threads badge the row instead of rendering a detached heading.
+  // Context compaction surfaces a visible running state.
+  assert.match(app, /compactingThreads/);
+  assert.match(app, /function setCompacting/);
+  assert.match(app, /item\.type === 'contextCompaction'/);
+  assert.match(app, /Compacting context/);
+  assert.match(app, /method === 'thread\/compacted'/);
   assert.match(app, /function pathBaseName/);
   assert.match(app, /function threadWorktreeInfo/);
   assert.match(app, /\.codex-webui-worktrees/);
@@ -365,7 +371,7 @@ test('Git worktrees are bounded, local, and drive new-thread cwd', () => {
 test('the status pill tracks this chat, not the whole fleet', () => {
   // Background threads keep text but must not keep the dot green.
   assert.match(app, /The dot tracks THIS chat/);
-  assert.match(app, /classList\.toggle\('online', Boolean\(currentRunning\)\)/);
+  assert.match(app, /classList\.toggle\('online', Boolean\(currentRunning \|\| compacting\)\)/);
   // The activity pulse (rail + topbar toggle) follows the same rule.
   assert.match(app, /classList\.toggle\('has-activity', Boolean\(currentRunning\)\)/);
   assert.match(app, /classList\.toggle\('has-activity', running\)/);
