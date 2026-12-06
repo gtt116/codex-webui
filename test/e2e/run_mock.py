@@ -28,6 +28,7 @@ SCENARIOS = [
     'test_mobile.py',
     'test_swipe.py',
     'test_thread_switch.py',
+    'test_scroll_memory.py',
     'test_queue.py',
     'test_project.py',
     'test_worktree.py',

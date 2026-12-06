@@ -9,6 +9,8 @@ const CWD = process.env.MOCK_CWD || process.cwd();
 const THREAD_COUNT = Math.max(4, Number(process.env.MOCK_THREADS || 12));
 const APPROVAL_ID = 9001;
 const HISTORY_PAIRS = Number(process.env.MOCK_HISTORY || 6);
+const GROW_ON_RESYNC = process.env.MOCK_GROW_ON_RESYNC === '1';
+const readCounts = new Map();
 const now = Math.floor(Date.now() / 1000);
 
 const cwds = ['alpha', 'beta', 'gamma', 'delta'].map((name) => path.join(CWD, name));
@@ -171,8 +173,17 @@ rl.on('line', (line) => {
       break;
     case 'thread/read': {
       const thread = threads.find((entry) => entry.id === params.threadId);
+      const count = (readCounts.get(params.threadId) || 0) + 1;
+      readCounts.set(params.threadId, count);
+      let turns = thread ? historyFor(thread) : [];
+      if (thread && GROW_ON_RESYNC && count > 1) {
+        turns = turns.concat([{ id: 'extra-' + count, status: 'completed', items: [
+          { type: 'userMessage', text: 'new question ' + count },
+          { type: 'agentMessage', text: 'new answer ' + count },
+        ] }]);
+      }
       reply(message.id, {
-        thread: thread ? { ...thread, turns: historyFor(thread) } : { id: params.threadId, turns: [], status: { type: 'idle' } },
+        thread: thread ? { ...thread, turns } : { id: params.threadId, turns: [], status: { type: 'idle' } },
       });
       break;
     }

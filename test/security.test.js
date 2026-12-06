@@ -197,6 +197,8 @@ test('background turn completion raises an in-app notice', () => {
 test('each thread remembers its last reading position', () => {
   assert.match(app, /threadScrollPositions: new Map\(\)/);
   assert.match(app, /function rememberThreadScroll/);
+  assert.match(app, /function atConversationBottom\(tolerance = 2\)/);
+  assert.match(app, /atBottom: atConversationBottom\(\)/);
   assert.match(app, /const restoreTop = saved && !saved\.atBottom/);
   assert.match(app, /state\.threadScrollPositions\.set\(threadId/);
   assert.match(app, /rememberThreadScroll\(\);/);

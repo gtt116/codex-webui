@@ -758,13 +758,20 @@ if ($('#composer-form')) {
     return conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 100;
   }
 
+  // Follow-mode tolerates ~100px, but a saved reading position must be exact:
+  // being 60px from the end is a normal place to stop reading, not "bottom".
+  function atConversationBottom(tolerance = 2) {
+    const conversation = $('#conversation');
+    return conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight <= tolerance;
+  }
+
   function rememberThreadScroll(threadId = state.threadId) {
     if (!threadId) return;
     const conversation = $('#conversation');
     if (!conversation) return;
     state.threadScrollPositions.set(threadId, {
       top: conversation.scrollTop,
-      atBottom: nearConversationBottom(),
+      atBottom: atConversationBottom(),
     });
   }
 
