@@ -494,6 +494,7 @@ test('the running banner opens the activity panel', () => {
   assert.match(app, /banner\.setAttribute\('aria-expanded'/);
   assert.match(css, /\.running-banner \{[^}]*cursor: pointer/);
   assert.match(css, /\.running-chevron/);
+  assert.match(css, /\.main-pane\.is-loading \.running-banner \{ display: none; \}/);
 });
 
 test('mobile layout supports iPhone safe areas, dynamic viewport, and keyboard-safe controls', () => {

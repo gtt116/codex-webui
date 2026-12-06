@@ -600,6 +600,9 @@ select {
 }
 .conversation { transition: opacity .15s ease; }
 .main-pane.is-loading .conversation { opacity: .55; }
+/* Loading a thread replaces the running banner: the banner still describes the
+   previous thread and would cover the loading pill at the same position. */
+.main-pane.is-loading .running-banner { display: none; }
 .running-banner {
   position: absolute; z-index: 4; right: 50%; bottom: 16px; transform: translateX(50%);
   display: flex; align-items: center; gap: 8px; padding: 7px 12px;
