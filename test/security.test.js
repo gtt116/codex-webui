@@ -320,6 +320,16 @@ test('context compaction shows a bounded running state', () => {
   assert.match(app, /method === 'thread\/compacted'/);
 });
 
+test('README documents the current feature surface', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  // Drift guards for claims that no longer exist in the UI.
+  assert.doesNotMatch(readme, /Reasoning effort picker/i);
+  assert.doesNotMatch(readme, /Sidebar[^\n]*Files/i);
+  assert.match(readme, /Git worktree/i);
+  assert.match(readme, /Auto \(follows the OS\)/);
+  assert.match(readme, /WORKSPACE_ROOTS/);
+});
+
 test('README prerequisites match package engines', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
