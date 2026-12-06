@@ -675,7 +675,14 @@ function serveStatic(req, res, pathname) {
   const file = path.resolve(PUBLIC_ROOT, relative);
   if (!file.startsWith(`${PUBLIC_ROOT}${path.sep}`) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-  res.writeHead(200, secureHeaders({ 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }));
+  const ext = path.extname(file);
+  // ?v= (and vendor bundles) are immutable: cache for a year. HTML revalidates
+  // so a bumped version query is always picked up. No more 200KB per reload.
+  const versioned = /[?&]v=/.test(req.url || '') || relative.startsWith('vendor/');
+  const cache = versioned
+    ? 'public, max-age=31536000, immutable'
+    : (ext === '.html' ? 'no-cache' : 'public, max-age=3600');
+  res.writeHead(200, secureHeaders({ 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': cache }));
   fs.createReadStream(file).pipe(res);
   return true;
 }

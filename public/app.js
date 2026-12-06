@@ -69,6 +69,7 @@ if ($('#composer-form')) {
     lastEventAt: 0,
     lastPingAt: 0,
     olderByThread: new Map(),
+    threadPrefetch: null,
     loadingOlder: false,
     sseConnectingSince: 0,
     awaitingTurn: false,
@@ -2340,7 +2341,13 @@ if ($('#composer-form')) {
     }
     setThreadLoading(true);
     try {
-      const result = await request(`/api/threads/${encodeURIComponent(id)}`);
+      const prefetch = state.threadPrefetch;
+      const fresh = prefetch && prefetch.id === id && Date.now() - prefetch.at < 30000 ? prefetch.promise : null;
+      if (state.threadPrefetch?.id === id) state.threadPrefetch = null;
+      // The startup prefetch (started at t=0) saves the whole session/project
+      // /thread-list waterfall on the first screen.
+      const result = fresh ? await fresh : await request(`/api/threads/${encodeURIComponent(id)}`);
+      if (!result || !result.thread) throw new Error('Thread unavailable');
       if (state.openToken !== token) return; // a newer click superseded this load
       const thread = result.thread || result;
       rememberThreadPage(id, result.page);
@@ -2891,13 +2898,24 @@ if ($('#composer-form')) {
     return matched === target.length ? 3 : -1;
   }
 
+  let gitWorktreeInfoTimer = null;
+  function scheduleGitWorktreeInfo() {
+    clearTimeout(gitWorktreeInfoTimer);
+    // The composer worktree button is the only consumer; keep its git
+    // subprocess off the first-paint critical path.
+    gitWorktreeInfoTimer = setTimeout(() => {
+      gitWorktreeInfoTimer = null;
+      refreshGitWorktreeInfo();
+    }, 1200);
+  }
+
   function setWorkspaceChoice(entry, { persist = true } = {}) {
     state.workspaceChoice = entry || null;
     state.cwd = entry?.path || '';
     $('#active-workspace').textContent = state.cwd;
     $('#thread-path').textContent = state.cwd || 'Choose a workspace to begin';
     updateComposerWorkspace();
-    refreshGitWorktreeInfo();
+    scheduleGitWorktreeInfo();
     if (persist) {
       try { localStorage.setItem(WORKSPACE_CHOICE_KEY, JSON.stringify(entry || null)); } catch { /* ignore */ }
     }
@@ -3096,9 +3114,16 @@ if ($('#composer-form')) {
       if (wantsResume) $('#empty-state').classList.add('hidden');
       loadPrefs();
       applyPrefsToUi();
+      if (wantsResume) {
+        state.threadPrefetch = {
+          id: wantsResume,
+          at: Date.now(),
+          promise: request(`/api/threads/${encodeURIComponent(wantsResume)}`).catch(() => null),
+        };
+      }
         const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
       state.workspaces = workspaces.workspaces || [];
-      await loadProjects();
+      const projectsReady = loadProjects();
       const saved = restoreWorkspaceChoice();
       if (saved) setWorkspaceChoice(saved);
       else {
@@ -3108,13 +3133,18 @@ if ($('#composer-form')) {
       }
       connectEvents();
       request('/api/status').then(() => setConnected(true)).catch(() => {});
-      await loadThreads();
+      const threadsReady = loadThreads();
+      await projectsReady;
       const prefs = state.prefs || loadPrefs();
       if (prefs.autoActivity === false) setActivityOpen(false);
       else setActivityOpen(localStorage.getItem('codex-webui-activity-panel') !== 'closed');
       const savedThread = wantsResume;
-      const resumable = state.threads.find((thread) => thread.id === savedThread)
-        || state.threads.find((thread) => state.activeThreadIds.has(thread.id));
+      let resumable = state.threadPrefetch?.id === savedThread ? { id: savedThread } : null;
+      if (!resumable) {
+        await threadsReady;
+        resumable = state.threads.find((thread) => thread.id === savedThread)
+          || state.threads.find((thread) => state.activeThreadIds.has(thread.id));
+      }
       if (resumable && !state.navigationChosen) {
         await openThread(resumable.id);
         const replay = state.reconnectEvents.filter((entry) => entry.threadId === resumable.id);
@@ -3126,6 +3156,7 @@ if ($('#composer-form')) {
         $('#conversation').classList.add('hidden');
         $('#empty-state').classList.remove('hidden');
       }
+      await threadsReady;
       refreshAmtStatus().catch(() => {});
       refreshAccountRateLimits().catch(() => {});
 

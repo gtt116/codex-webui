@@ -331,6 +331,10 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(app, /function maybeLoadOlder/);
   assert.match(app, /function prependTurns/);
   assert.match(app, /function rememberThreadPage/);
+  // First paint: cached static assets, prefetched saved thread, deferred git probe.
+  assert.match(server, /max-age=31536000, immutable/);
+  assert.match(app, /state\.threadPrefetch/);
+  assert.match(app, /function scheduleGitWorktreeInfo/);
   assert.match(app, /WORKSPACE_CHOICE_KEY/);
   assert.match(app, /function restoreWorkspaceChoice/);
   assert.match(html, /id="save-project"/);
