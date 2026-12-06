@@ -183,7 +183,7 @@ test('background turn completion raises an in-app notice', () => {
   assert.match(app, /function notifyThreadFinished/);
   assert.match(app, /if \(eventThreadId !== state\.threadId\) notifyThreadFinished/);
   assert.match(app, /const notifiedTurns = new Set\(\)/);
-  assert.match(app, /openThread\(threadId\)/);
+  assert.match(app, /openThread\(threadId, \{ forceLatest: true \}\)/);
   assert.match(html, /id="toasts"/);
   assert.match(css, /\.thread-notice/);
   // Completion notices also chime and vibrate where supported.

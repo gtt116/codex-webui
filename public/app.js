@@ -894,7 +894,7 @@ if ($('#composer-form')) {
     node.append(heading, name);
     node.addEventListener('click', () => {
       node.remove();
-      openThread(threadId);
+      openThread(threadId, { forceLatest: true });
     });
     $('#toasts').append(node);
     pulseNotify();
@@ -2159,14 +2159,14 @@ if ($('#composer-form')) {
     $$('.thread-item').forEach((button) => button.classList.toggle('active', button.dataset.threadId === id));
   }
 
-  function applyThread(thread, id) {
+  function applyThread(thread, id, forceLatest = false) {
     const nextId = thread.id || id;
     const switching = state.threadId !== nextId;
-    // Every thread keeps the reader's last position; unseen threads start at
-    // the latest output.
-    const saved = switching ? state.threadScrollPositions.get(nextId) : null;
+    // Every thread keeps the reader's last position; unseen threads and
+    // notification jumps start at the latest output.
+    const saved = switching && !forceLatest ? state.threadScrollPositions.get(nextId) : null;
     const restoreTop = saved && !saved.atBottom ? Math.max(0, saved.top) : null;
-    if (switching) state.followOutput = restoreTop === null;
+    if (switching || forceLatest) state.followOutput = restoreTop === null;
     state.threadId = nextId;
     renderMessageQueue();
     localStorage.setItem('codex-webui-active-thread', state.threadId);
@@ -2198,7 +2198,7 @@ if ($('#composer-form')) {
     }
   }
 
-  async function openThread(id) {
+  async function openThread(id, { forceLatest = false } = {}) {
     state.navigationChosen = true;
     rememberThreadScroll();
     resetPlan();
@@ -2219,7 +2219,7 @@ if ($('#composer-form')) {
     if (cached) {
       setThreadLoading(false); // a superseded fetch may have left it on
       cacheThread(id, cached.thread); // LRU touch
-      applyThread(cached.thread, id);
+      applyThread(cached.thread, id, forceLatest);
       // Reconcile in the background: re-renders only if the disk history changed.
       resyncThread();
       return;
@@ -2230,7 +2230,7 @@ if ($('#composer-form')) {
       if (state.openToken !== token) return; // a newer click superseded this load
       const thread = result.thread || result;
       cacheThread(id, thread);
-      applyThread(thread, id);
+      applyThread(thread, id, forceLatest);
     } catch (error) {
       if (state.openToken !== token) return;
       $('#thread-title').textContent = previousTitle;
