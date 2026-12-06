@@ -96,7 +96,7 @@ if ($('#composer-form')) {
     autoScroll: true,
     autoActivity: true,
     density: 'comfortable',
-    theme: 'dark',
+    theme: 'auto',
     accent: 'green',
     amtToolsEnabled: false,
     permissionMode: '',
@@ -484,7 +484,7 @@ if ($('#composer-form')) {
     if ($('#pref-auto-scroll')) $('#pref-auto-scroll').checked = prefs.autoScroll !== false;
     if ($('#pref-auto-activity')) $('#pref-auto-activity').checked = prefs.autoActivity !== false;
     if ($('#pref-density')) $('#pref-density').value = prefs.density || 'comfortable';
-    if ($('#pref-theme')) $('#pref-theme').value = prefs.theme || 'dark';
+    if ($('#pref-theme')) $('#pref-theme').value = prefs.theme || 'auto';
     if ($('#pref-accent')) $('#pref-accent').value = prefs.accent || 'green';
     if ($('#pref-amt-tools-enabled')) $('#pref-amt-tools-enabled').checked = Boolean(prefs.amtToolsEnabled);
     if ($('#pref-permission-mode')) $('#pref-permission-mode').value = prefs.permissionMode || '';
@@ -3072,7 +3072,7 @@ if ($('#composer-form')) {
       autoScroll: Boolean($('#pref-auto-scroll')?.checked),
       autoActivity: Boolean($('#pref-auto-activity')?.checked),
       density: $('#pref-density')?.value || 'comfortable',
-      theme: $('#pref-theme')?.value || 'dark',
+      theme: $('#pref-theme')?.value || 'auto',
       accent: $('#pref-accent')?.value || 'green',
       amtToolsEnabled: Boolean($('#pref-amt-tools-enabled')?.checked),
       permissionMode: $('#pref-permission-mode')?.value ?? '',

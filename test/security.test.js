@@ -137,7 +137,9 @@ test('preferences, usage state, and AMT bridge surfaces exist', () => {
 });
 
 test('theme setting can follow the system color scheme', () => {
-  assert.match(html, /<option value="auto">Auto \(system\)<\/option>/);
+  // Auto is the default: it must be first and stored defaults resolve to it.
+  assert.match(html, /<option value="auto">Auto \(system\)<\/option>\s*<option value="dark">Dark<\/option>/);
+  assert.match(app, /theme: 'auto',/);
   // Pre-paint script resolves the preference before CSS paints.
   assert.match(html, /theme-init\.js/);
   assert.doesNotMatch(html, /<body data-theme=/);
@@ -147,7 +149,7 @@ test('theme setting can follow the system color scheme', () => {
   assert.match(app, /theme === 'auto' \? systemTheme\(\) : /);
   assert.match(app, /SYSTEM_THEME_QUERY\?\.addEventListener/);
   assert.match(app, /document\.documentElement\.dataset\.theme = resolved/);
-  assert.match(themeInit, /prefs\.theme === 'auto'/);
+  assert.match(themeInit, /var fixed = prefs\.theme === 'light' \|\| prefs\.theme === 'dark'/);
   assert.match(themeInit, /prefers-color-scheme: light/);
   assert.match(themeInit, /addEventListener\('change', apply\)/);
 });
