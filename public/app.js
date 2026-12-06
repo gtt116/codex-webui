@@ -822,7 +822,15 @@ if ($('#composer-form')) {
     node.className = `toast ${type}`;
     node.textContent = message;
     $('#toasts').append(node);
-    setTimeout(() => node.remove(), 5000);
+    // Errors sit right above the composer, stay longer, and ping so they are
+    // not missed.
+    if (type === 'error') {
+      playErrorSound();
+      try { navigator.vibrate?.([60]); } catch { /* unsupported */ }
+      setTimeout(() => node.remove(), 8000);
+    } else {
+      setTimeout(() => node.remove(), 5000);
+    }
   }
 
   const notifiedTurns = new Set();
@@ -867,6 +875,30 @@ if ($('#composer-form')) {
       });
     } catch {
       // Sound is best effort; a blocked audio context must not break the notice.
+    }
+  }
+
+  function playErrorSound() {
+    if (!notifyAudio) unlockNotifyAudio();
+    if (!notifyAudio) return;
+    if (notifyAudio.state === 'suspended') notifyAudio.resume().catch(() => {});
+    try {
+      const now = notifyAudio.currentTime;
+      [392, 311].forEach((frequency, index) => {
+        const osc = notifyAudio.createOscillator();
+        const gain = notifyAudio.createGain();
+        const start = now + index * 0.13;
+        osc.type = 'triangle';
+        osc.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
+        osc.connect(gain).connect(notifyAudio.destination);
+        osc.start(start);
+        osc.stop(start + 0.28);
+      });
+    } catch {
+      // Sound is best effort.
     }
   }
 

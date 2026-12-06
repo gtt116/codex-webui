@@ -186,6 +186,12 @@ test('background turn completion raises an in-app notice', () => {
   assert.match(app, /openThread\(threadId, \{ forceLatest: true \}\)/);
   assert.match(html, /id="toasts"/);
   assert.match(css, /\.thread-notice/);
+  // Errors are unmissable: bottom-center above the composer, styled, audible.
+  assert.match(css, /\.toast-region \{[^}]*bottom: 96px/s);
+  assert.match(css, /@keyframes toast-in/);
+  assert.match(css, /\.toast\.error \{[^}]*var\(--red\)/s);
+  assert.match(app, /function playErrorSound/);
+  assert.match(app, /8000\);/);
   // Completion notices also chime and vibrate where supported.
   assert.match(app, /function playNotifySound/);
   assert.match(app, /function pulseNotify/);
