@@ -56,6 +56,7 @@ if ($('#composer-form')) {
     compactionTimers: new Map(),
     attachments: [],
     followOutput: true,
+    threadScrollPositions: new Map(),
     activityEntries: new Map(),
     currentPlan: [],
     currentPlanExplanation: '',
@@ -755,6 +756,16 @@ if ($('#composer-form')) {
   function nearConversationBottom() {
     const conversation = $('#conversation');
     return conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 100;
+  }
+
+  function rememberThreadScroll(threadId = state.threadId) {
+    if (!threadId) return;
+    const conversation = $('#conversation');
+    if (!conversation) return;
+    state.threadScrollPositions.set(threadId, {
+      top: conversation.scrollTop,
+      atBottom: nearConversationBottom(),
+    });
   }
 
   function updateJumpButton() {
@@ -2055,10 +2066,14 @@ if ($('#composer-form')) {
   }
 
   function applyThread(thread, id) {
-    // followOutput survives from the previous thread: landing mid-history after
-    // a switch feels broken. A new thread always starts at the latest output.
-    if (state.threadId !== (thread.id || id)) state.followOutput = true;
-    state.threadId = thread.id || id;
+    const nextId = thread.id || id;
+    const switching = state.threadId !== nextId;
+    // Every thread keeps the reader's last position; unseen threads start at
+    // the latest output.
+    const saved = switching ? state.threadScrollPositions.get(nextId) : null;
+    const restoreTop = saved && !saved.atBottom ? Math.max(0, saved.top) : null;
+    if (switching) state.followOutput = restoreTop === null;
+    state.threadId = nextId;
     renderMessageQueue();
     localStorage.setItem('codex-webui-active-thread', state.threadId);
     state.optimisticUsers = [];
@@ -2080,10 +2095,18 @@ if ($('#composer-form')) {
     setRunning(thread.status?.type === 'active' || Boolean(activeTurn));
     renderThreads();
     restoreDraft();
+    if (restoreTop !== null) {
+      requestAnimationFrame(() => {
+        const conversation = $('#conversation');
+        conversation.scrollTop = Math.min(restoreTop, Math.max(0, conversation.scrollHeight - conversation.clientHeight));
+        updateJumpButton();
+      });
+    }
   }
 
   async function openThread(id) {
     state.navigationChosen = true;
+    rememberThreadScroll();
     resetPlan();
     const token = (state.openToken += 1);
     const summary = state.threads.find((t) => t.id === id);
@@ -2126,6 +2149,7 @@ if ($('#composer-form')) {
 
   function newThread() {
     state.navigationChosen = true;
+    rememberThreadScroll();
     state.openToken += 1; // cancel any in-flight thread load
     setThreadLoading(false);
     state.threadId = null;
@@ -2982,6 +3006,7 @@ if ($('#composer-form')) {
   });
   $('#conversation').addEventListener('scroll', () => {
     state.followOutput = nearConversationBottom();
+    rememberThreadScroll();
     updateJumpButton();
   }, { passive: true });
   $('#jump-latest').addEventListener('click', () => scrollToLatest('smooth'));

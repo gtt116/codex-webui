@@ -178,6 +178,14 @@ test('UI keeps approval controls visible and does not load third-party scripts',
   assert.doesNotMatch(html, /<script[^>]+https?:/);
 });
 
+test('each thread remembers its last reading position', () => {
+  assert.match(app, /threadScrollPositions: new Map\(\)/);
+  assert.match(app, /function rememberThreadScroll/);
+  assert.match(app, /const restoreTop = saved && !saved\.atBottom/);
+  assert.match(app, /state\.threadScrollPositions\.set\(threadId/);
+  assert.match(app, /rememberThreadScroll\(\);/);
+});
+
 test('pending approvals queue across threads', () => {
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   // Every pending request is tracked so a background approval is never lost.
