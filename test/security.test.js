@@ -288,18 +288,29 @@ test('threads group by Codex project and new threads can join one', () => {
   assert.match(app, /`c:\$\{cwd\}`/);
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
   // Worktree threads badge the row instead of rendering a detached heading.
-  // Context compaction surfaces a visible running state.
-  assert.match(app, /compactingThreads/);
-  assert.match(app, /function setCompacting/);
-  assert.match(app, /item\.type === 'contextCompaction'/);
-  assert.match(app, /Compacting context/);
-  assert.match(app, /method === 'thread\/compacted'/);
   assert.match(app, /function pathBaseName/);
   assert.match(app, /function threadWorktreeInfo/);
   assert.match(app, /\.codex-webui-worktrees/);
   assert.match(app, /if \(!group\.worktree\) appendThreadGroupLabel/);
   assert.match(app, /badge\.className = 'thread-worktree'/);
   assert.match(css, /\.thread-worktree/);
+});
+
+test('context compaction shows a bounded running state', () => {
+  assert.match(app, /compactingThreads/);
+  assert.match(app, /compactionTimers/);
+  assert.match(app, /COMPACTION_FALLBACK_MS/);
+  assert.match(app, /function setCompacting/);
+  assert.match(app, /item\.type === 'contextCompaction'/);
+  assert.match(app, /Compacting context/);
+  assert.match(app, /method === 'thread\/compacted'/);
+});
+
+test('README prerequisites match package engines', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const required = String(pkg.engines.node).match(/\d+/)[0];
+  assert.match(readme, new RegExp('Node\\.js ' + required + '\\+'));
 });
 
 test('markdown renders GFM tables with alignment and escaped pipes', () => {
@@ -320,6 +331,10 @@ test('Mermaid diagrams render locally and are sanitized', () => {
   assert.match(app, /suppressErrorRendering: true/);
   assert.match(app, /function sanitizeMermaidSvg/);
   assert.match(app, /function appendMermaidDiagram/);
+  assert.match(app, /const mermaidSources = new WeakMap\(\)/);
+  assert.match(app, /function refreshMermaidTheme/);
+  assert.match(app, /mermaidTheme = theme/);
+  assert.match(app, /refreshMermaidTheme\(\);/);
   assert.match(app, /function cloneMermaidSvg/);
   assert.match(app, /function openMermaidModal/);
   assert.match(app, /function closeMermaidModal/);

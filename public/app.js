@@ -52,6 +52,7 @@ if ($('#composer-form')) {
     threads: [],
     activeThreadIds: new Set(),
     compactingThreads: new Set(),
+    compactionTimers: new Map(),
     attachments: [],
     followOutput: true,
     activityEntries: new Map(),
@@ -107,6 +108,8 @@ if ($('#composer-form')) {
     ? window.matchMedia('(prefers-color-scheme: light)')
     : null;
   const THEME_COLORS = { dark: '#0b0c0e', light: '#f4f5f8' };
+  // Manual /compact marks optimistically; drop the badge if the daemon never reports it.
+  const COMPACTION_FALLBACK_MS = 10 * 60 * 1000;
   const CLI_ONLY = 'Available in the terminal CLI; its TUI flow is not exposed by app-server.';
   const WEBUI_COMMANDS = [
     { name: 'new', description: 'Start a new thread', action: () => newThread() },
@@ -470,6 +473,7 @@ if ($('#composer-form')) {
     document.documentElement.dataset.theme = resolved;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+    refreshMermaidTheme();
   }
 
   SYSTEM_THEME_QUERY?.addEventListener?.('change', () => {
@@ -825,8 +829,17 @@ if ($('#composer-form')) {
 
   function setCompacting(threadId, compacting) {
     if (!threadId) return;
-    if (compacting) state.compactingThreads.add(threadId);
-    else state.compactingThreads.delete(threadId);
+    const fallback = state.compactionTimers.get(threadId);
+    if (fallback) {
+      clearTimeout(fallback);
+      state.compactionTimers.delete(threadId);
+    }
+    if (compacting) {
+      state.compactingThreads.add(threadId);
+      state.compactionTimers.set(threadId, setTimeout(() => setCompacting(threadId, false), COMPACTION_FALLBACK_MS));
+    } else {
+      state.compactingThreads.delete(threadId);
+    }
     if (threadId === state.threadId) {
       updateRunStatus();
       if (state.running) setRunUi(true);
@@ -1164,6 +1177,8 @@ if ($('#composer-form')) {
   const CODE_FENCE = /```([\w+-]*)\n([\s\S]*?)```/g;
   const MERMAID_MODULE = '/vendor/mermaid/mermaid.esm.min.mjs';
   let mermaidModulePromise = null;
+  const mermaidSources = new WeakMap();
+  let mermaidTheme = '';
   let mermaidSequence = 0;
   let mermaidZoomSequence = 0;
   let mermaidModalReturnFocus = null;
@@ -1363,11 +1378,13 @@ if ($('#composer-form')) {
   async function renderMermaidDiagram(wrap, expand, code) {
     try {
       const mermaid = await loadMermaid();
+      const theme = document.body.dataset.theme === 'light' ? 'light' : 'dark';
+      mermaidTheme = theme;
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
         suppressErrorRendering: true,
-        theme: document.body.dataset.theme === 'light' ? 'default' : 'dark',
+        theme: theme === 'light' ? 'default' : 'dark',
       });
       mermaidSequence += 1;
       const { svg, bindFunctions } = await mermaid.render(`codex-mermaid-${mermaidSequence}`, String(code || '').trim());
@@ -1395,11 +1412,30 @@ if ($('#composer-form')) {
     }
   }
 
+  // Re-render diagrams already on screen after the OS theme changes.
+  function refreshMermaidTheme() {
+    const theme = document.body.dataset.theme === 'light' ? 'light' : 'dark';
+    if (theme === mermaidTheme) return;
+    mermaidTheme = theme;
+    const wraps = [...document.querySelectorAll('#conversation .md-mermaid')];
+    void (async () => {
+      for (const wrap of wraps) {
+        if (!wrap.isConnected || wrap.classList.contains('failed')) continue;
+        const code = mermaidSources.get(wrap);
+        const expand = wrap.querySelector(':scope > .md-mermaid-expand');
+        if (!code || !expand) continue;
+        wrap.setAttribute('aria-busy', 'true');
+        await renderMermaidDiagram(wrap, expand, code);
+      }
+    })();
+  }
+
   function appendMermaidDiagram(container, code) {
     const wrap = document.createElement('div');
     wrap.className = 'md-mermaid';
     wrap.title = 'Click to enlarge diagram';
     wrap.setAttribute('aria-busy', 'true');
+    mermaidSources.set(wrap, code);
     const expand = document.createElement('button');
     expand.type = 'button';
     expand.className = 'md-mermaid-expand';
@@ -2320,7 +2356,7 @@ if ($('#composer-form')) {
     const eventThreadId = params.threadId || params.thread?.id || params.turn?.threadId;
     if (method === 'thread/status/changed' && params.threadId) {
       if (params.status?.type === 'active') state.activeThreadIds.add(params.threadId);
-      else { state.activeThreadIds.delete(params.threadId); state.compactingThreads.delete(params.threadId); }
+      else { state.activeThreadIds.delete(params.threadId); setCompacting(params.threadId, false); }
       const listed = state.threads.find((thread) => thread.id === params.threadId);
       if (listed) listed.status = params.status;
       renderThreads();
@@ -2352,7 +2388,7 @@ if ($('#composer-form')) {
     }
     if (method === 'turn/completed' && eventThreadId) {
       state.activeThreadIds.delete(eventThreadId);
-      state.compactingThreads.delete(eventThreadId);
+      setCompacting(eventThreadId, false);
       renderThreads();
       updateRunStatus();
     }

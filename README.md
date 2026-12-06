@@ -44,7 +44,7 @@ This is a **trusted personal tool**, not a multi-user or public SaaS. Do not bin
 
 Prerequisites:
 
-- Node.js 20+
+- Node.js 22+
 - Working `codex` CLI / app-server
 - Tailscale optional (recommended for phone / other devices)
 
