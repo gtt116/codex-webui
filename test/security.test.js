@@ -392,6 +392,9 @@ test('startup auto-resume yields to user navigation', () => {
   assert.match(app, /navigationChosen: false/);
   assert.match(app, /state\.navigationChosen = true/);
   assert.match(app, /if \(resumable && !state\.navigationChosen\)/);
+  // Restoring a saved thread must not flash the home suggestions first.
+  assert.match(app, /const wantsResume = localStorage\.getItem\('codex-webui-active-thread'\)/);
+  assert.match(app, /if \(wantsResume\) \$\('#empty-state'\)\.classList\.add\('hidden'\)/);
 });
 
 test('Git worktrees are bounded, local, and drive new-thread cwd', () => {

@@ -2115,6 +2115,7 @@ if ($('#composer-form')) {
     // Instant feedback: close the drawer and switch the header from the list
     // summary while the (potentially 1 MB+) thread payload is still loading.
     $('#sidebar').classList.remove('open');
+    if (!state.threadId) $('#empty-state').classList.add('hidden');
     if (summary) {
       $('#thread-title').textContent = threadTitle(summary);
       $('#thread-path').textContent = summary.cwd || state.cwd || 'Local workspace';
@@ -2141,6 +2142,7 @@ if ($('#composer-form')) {
       $('#thread-title').textContent = previousTitle;
       $('#thread-path').textContent = previousPath;
       setActiveThreadItem(state.threadId);
+      if (!state.threadId) $('#empty-state').classList.remove('hidden');
       toast(error.message, 'error');
     } finally {
       if (state.openToken === token) setThreadLoading(false);
@@ -2874,6 +2876,9 @@ if ($('#composer-form')) {
 
   async function initialize() {
     try {
+      const wantsResume = localStorage.getItem('codex-webui-active-thread');
+      // Do not flash the home suggestions while a saved thread loads.
+      if (wantsResume) $('#empty-state').classList.add('hidden');
       loadPrefs();
       applyPrefsToUi();
         const [session, workspaces] = await Promise.all([request('/api/session'), request('/api/workspaces')]);
@@ -2892,7 +2897,7 @@ if ($('#composer-form')) {
       const prefs = state.prefs || loadPrefs();
       if (prefs.autoActivity === false) setActivityOpen(false);
       else setActivityOpen(localStorage.getItem('codex-webui-activity-panel') !== 'closed');
-      const savedThread = localStorage.getItem('codex-webui-active-thread');
+      const savedThread = wantsResume;
       const resumable = state.threads.find((thread) => thread.id === savedThread)
         || state.threads.find((thread) => state.activeThreadIds.has(thread.id));
       if (resumable && !state.navigationChosen) {
@@ -2900,6 +2905,11 @@ if ($('#composer-form')) {
         const replay = state.reconnectEvents.filter((entry) => entry.threadId === resumable.id);
         state.reconnectEvents = [];
         for (const entry of replay) handleCodexEvent(entry.event);
+      } else if (wantsResume) {
+        // The saved thread is gone; fall back to the home suggestions.
+        localStorage.removeItem('codex-webui-active-thread');
+        $('#conversation').classList.add('hidden');
+        $('#empty-state').classList.remove('hidden');
       }
       refreshAmtStatus().catch(() => {});
       refreshAccountRateLimits().catch(() => {});
@@ -2926,6 +2936,10 @@ if ($('#composer-form')) {
         refreshAccountRateLimits().catch(() => {});
       });
     } catch (error) {
+      if (!state.threadId) {
+        $('#conversation').classList.add('hidden');
+        $('#empty-state').classList.remove('hidden');
+      }
       setConnected(false, 'Connection failed');
       toast(error.message, 'error');
     }
