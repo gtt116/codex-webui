@@ -100,6 +100,17 @@ def main():
         print('No Chrome/Edge binary found; set CHROME_BIN.', file=sys.stderr)
         return 2
 
+    # Refuse to reuse an unrelated server on this port (it would break login).
+    import socket
+    probe = socket.socket()
+    try:
+        probe.bind((HOST, PORT))
+    except OSError:
+        print(f'Port {PORT} is already in use; stop the other WebUI first.', file=sys.stderr)
+        return 2
+    finally:
+        probe.close()
+
     temp = tempfile.mkdtemp(prefix='codex-webui-mock-e2e-')
     workspace = os.path.join(temp, 'workspace')
     os.makedirs(os.path.join(workspace, 'webui-probe'), exist_ok=True)

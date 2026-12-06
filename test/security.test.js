@@ -517,6 +517,7 @@ test('the running banner opens the activity panel', () => {
   assert.match(css, /\.running-banner \{[^}]*cursor: pointer/);
   assert.match(css, /\.running-chevron/);
   assert.match(css, /\.main-pane\.is-loading \.running-banner \{ display: none; \}/);
+  assert.match(css, /\.workspace\.is-running \.conversation \{ padding-bottom: 84px; \}/);
 });
 
 test('mobile layout supports iPhone safe areas, dynamic viewport, and keyboard-safe controls', () => {

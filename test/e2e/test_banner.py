@@ -51,6 +51,17 @@ def main():
         assert conv['bottom'] - st['bottom'] <= 20, (st, conv)
         print(f"1. running -> banner visible, pulse, bottom-center (x={st['x']}): PASS")
 
+        # The newest message must stay clear of the floating banner.
+        newest = browser.ev("""(() => {
+            const msgs = [...document.querySelectorAll('#conversation .message')];
+            const last = msgs[msgs.length - 1];
+            if (!last) return null;
+            const b = document.getElementById('running-banner').getBoundingClientRect();
+            const r = last.getBoundingClientRect();
+            return {bug: Math.round(r.bottom - b.top), pad: getComputedStyle(document.getElementById('conversation')).paddingBottom};
+        })()""")
+        assert newest and newest['bug'] <= 1, newest
+
         colors = browser.ev("""(() => {
             const b = document.getElementById('running-banner');
             const grab = () => ({bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color});

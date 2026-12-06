@@ -625,6 +625,9 @@ select {
   animation: pulse 1.5s ease-in-out infinite;
 }
 .workspace.is-running .jump-latest { bottom: 54px; }
+/* Reserve room under the last message so the floating running banner never
+   covers the newest line after sending. */
+.workspace.is-running .conversation { padding-bottom: 84px; }
 .main-pane.is-loading .jump-latest { bottom: 54px; }
 
 .activity-rail {
@@ -1063,6 +1066,7 @@ select {
     padding: 18px max(14px, env(safe-area-inset-right)) 20px max(14px, env(safe-area-inset-left));
     -webkit-overflow-scrolling: touch;
   }
+  .workspace.is-running .conversation { padding-bottom: 76px; }
   .message { margin-bottom: 22px; }
   .message-body { font-size: 16px; line-height: 1.65; }
   .message.user .message-body { font-size: 15.5px; padding: 10px 12px; }

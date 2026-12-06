@@ -8,6 +8,7 @@ const path = require('node:path');
 const CWD = process.env.MOCK_CWD || process.cwd();
 const THREAD_COUNT = Math.max(4, Number(process.env.MOCK_THREADS || 12));
 const APPROVAL_ID = 9001;
+const HISTORY_PAIRS = Number(process.env.MOCK_HISTORY || 6);
 const now = Math.floor(Date.now() / 1000);
 
 const cwds = ['alpha', 'beta', 'gamma', 'delta'].map((name) => path.join(CWD, name));
@@ -47,7 +48,7 @@ function setStatus(thread, type) {
 
 function historyFor(thread) {
   const items = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < HISTORY_PAIRS; i += 1) {
     items.push({ type: 'userMessage', text: 'history user line ' + i });
     items.push({ type: 'agentMessage', text: thread.title + ' reply ' + i });
   }
