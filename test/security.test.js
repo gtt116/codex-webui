@@ -476,6 +476,16 @@ test('execution plans remain legible and survive history resyncs for the full tu
   assert.doesNotMatch(css, /\.plan-step\.completed[^}]*text-decoration:\s*line-through/s);
 });
 
+test('the running banner opens the activity panel', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  assert.match(html, /<button class="running-banner hidden" id="running-banner"/);
+  assert.match(html, /aria-controls="activity-rail"/);
+  assert.match(app, /#running-banner'\)\?\.addEventListener\('click'/);
+  assert.match(app, /banner\.setAttribute\('aria-expanded'/);
+  assert.match(css, /\.running-banner \{[^}]*cursor: pointer/);
+  assert.match(css, /\.running-chevron/);
+});
+
 test('mobile layout supports iPhone safe areas, dynamic viewport, and keyboard-safe controls', () => {
   const login = fs.readFileSync(path.join(root, 'public/login.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');

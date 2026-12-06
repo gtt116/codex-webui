@@ -605,9 +605,17 @@ select {
   display: flex; align-items: center; gap: 8px; padding: 7px 12px;
   max-width: min(480px, 92%);
   color: var(--text-2); background: var(--raise); border: 1px solid var(--border-strong);
-  border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 11px;
-  pointer-events: none; white-space: nowrap;
+  border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.35);
+  font: inherit; font-size: 11px; line-height: 1.2; text-align: left;
+  cursor: pointer; white-space: nowrap;
 }
+.running-banner:hover { border-color: var(--accent-line-soft); color: var(--text); }
+.running-banner:focus-visible { outline: 2px solid var(--focus-border); outline-offset: 2px; }
+.running-chevron {
+  flex: 0 0 auto; color: var(--text-4); font-size: 13px; line-height: 1;
+  transition: transform .2s ease;
+}
+.workspace.activity-open .running-chevron { transform: rotate(90deg); }
 .running-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .running-banner .activity-pulse {
   background: var(--green); box-shadow: 0 0 10px var(--accent-glow);

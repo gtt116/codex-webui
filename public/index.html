@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#0b0c0e">
   <script src="/theme-init.js?v=3"></script>
-  <link rel="stylesheet" href="/app.css?v=28">
+  <link rel="stylesheet" href="/app.css?v=29">
   <script src="/viewport.js?v=5"></script>
 </head>
 <body data-accent="green">
@@ -81,7 +81,7 @@
 
         <section class="conversation hidden" id="conversation" aria-live="polite"></section>
         <div class="thread-loading hidden" id="thread-loading" role="status"><span class="activity-pulse"></span>Loading thread…</div>
-                <div class="running-banner hidden" id="running-banner" role="status"><span class="activity-pulse"></span><span class="running-status" id="running-status">Codex is working…</span></div>
+                <button class="running-banner hidden" id="running-banner" type="button" title="Show activity" aria-controls="activity-rail" aria-expanded="false"><span class="activity-pulse"></span><span class="running-status" id="running-status">Codex is working…</span><span class="running-chevron" aria-hidden="true">›</span></button>
         <button class="jump-latest hidden" id="jump-latest" type="button">↓ Jump to latest</button>
 
         <aside class="activity-rail" id="activity-rail" aria-label="Codex activity">
@@ -270,6 +270,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=34"></script>
+  <script src="/app.js?v=35"></script>
 </body>
 </html>

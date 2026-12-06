@@ -825,6 +825,11 @@ if ($('#composer-form')) {
   function setActivityOpen(open) {
     $('.workspace').classList.toggle('activity-open', open);
     $('#activity-toggle').classList.toggle('active', open);
+    const banner = $('#running-banner');
+    if (banner) {
+      banner.setAttribute('aria-expanded', open ? 'true' : 'false');
+      banner.title = open ? 'Hide activity' : 'Show activity';
+    }
     localStorage.setItem('codex-webui-activity-panel', open ? 'open' : 'closed');
   }
 
@@ -2981,6 +2986,9 @@ if ($('#composer-form')) {
   }, { passive: true });
   $('#jump-latest').addEventListener('click', () => scrollToLatest('smooth'));
   $('#activity-toggle').addEventListener('click', () => {
+    setActivityOpen(!$('.workspace').classList.contains('activity-open'));
+  });
+  $('#running-banner')?.addEventListener('click', () => {
     setActivityOpen(!$('.workspace').classList.contains('activity-open'));
   });
   $('#close-activity').addEventListener('click', () => setActivityOpen(false));
