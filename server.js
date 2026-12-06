@@ -1164,6 +1164,13 @@ const server = http.createServer(async (req, res) => {
     if (!serveStatic(req, res, url.pathname)) json(res, 404, { error: 'Not found' });
   } catch (error) {
     console.error(error);
+    const detail = String(error.rpc?.message || error.message || '');
+    // A thread whose writer is held by another Codex client (for example the
+    // desktop app after a WebUI restart) replies "thread not found". Surface
+    // the real cause instead of a generic internal error.
+    if (/thread not found/i.test(detail)) {
+      return json(res, 409, { error: 'Thread unavailable: it is open in another Codex client or no longer exists. Close it there, then refresh.' });
+    }
     json(res, error.status || 500, { error: error.status ? error.message : 'Internal server error' });
   }
 });

@@ -416,6 +416,9 @@ test('startup auto-resume yields to user navigation', () => {
   assert.match(app, /if \(wantsResume\) \$\('#empty-state'\)\.classList\.add\('hidden'\)/);
   // Network changes: server pings feed a reconnect watchdog, plus offline UI.
   assert.match(server, /type: 'ping'/);
+  // Thread-writer conflicts surface a clear cause instead of a generic 500.
+  assert.match(server, /thread not found/i);
+  assert.match(server, /open in another Codex client or no longer exists/);
   assert.match(app, /function startConnectionWatchdog/);
   assert.match(app, /state\.lastPingAt/);
   assert.match(app, /addEventListener\('offline'/);
