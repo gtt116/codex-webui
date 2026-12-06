@@ -847,7 +847,12 @@ async function api(req, res, pathname) {
     })}\n\n`);
     sseClients.add(res);
     const heartbeat = setInterval(() => {
-      try { res.write(`: ping ${Date.now()}\n\n`); }
+      try {
+        // Comment keeps proxies warm; the data event lets the client detect a
+        // half-open stream after a network change.
+        res.write(`: ping ${Date.now()}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'ping', at: Date.now() })}\n\n`);
+      }
       catch {
         clearInterval(heartbeat);
         sseClients.delete(res);

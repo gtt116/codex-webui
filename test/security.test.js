@@ -414,6 +414,12 @@ test('startup auto-resume yields to user navigation', () => {
   // Restoring a saved thread must not flash the home suggestions first.
   assert.match(app, /const wantsResume = localStorage\.getItem\('codex-webui-active-thread'\)/);
   assert.match(app, /if \(wantsResume\) \$\('#empty-state'\)\.classList\.add\('hidden'\)/);
+  // Network changes: server pings feed a reconnect watchdog, plus offline UI.
+  assert.match(server, /type: 'ping'/);
+  assert.match(app, /function startConnectionWatchdog/);
+  assert.match(app, /state\.lastPingAt/);
+  assert.match(app, /addEventListener\('offline'/);
+  assert.match(app, /Date\.now\(\) - state\.lastPingAt > 45000/);
 });
 
 test('Git worktrees are bounded, local, and drive new-thread cwd', () => {

@@ -34,6 +34,7 @@ SCENARIOS = [
     'test_worktree.py',
     'test_markdown.py',
     'test_notice.py',
+    'test_reconnect.py',
     'test_running_state.py',
     'test_stop.py',
     'test_banner.py',

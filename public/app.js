@@ -67,6 +67,8 @@ if ($('#composer-form')) {
     resyncPending: null,
     catchupTimers: [],
     lastEventAt: 0,
+    lastPingAt: 0,
+    sseConnectingSince: 0,
     awaitingTurn: false,
     stopArmTimer: null,
     fleetFilter: null,
@@ -901,6 +903,39 @@ if ($('#composer-form')) {
     const notices = $$('#toasts .thread-notice');
     while (notices.length > 4) notices.shift().remove();
     setTimeout(() => node.remove(), 12000);
+  }
+
+  // Network switches can leave an OPEN EventSource pointing at a dead socket.
+  // Server pings make that visible; this watchdog also recovers from CLOSED or
+  // stuck CONNECTING streams and from the browser going offline.
+  function startConnectionWatchdog() {
+    setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (!navigator.onLine) {
+        setConnected(false, 'Offline');
+        return;
+      }
+      const source = state.eventSource;
+      if (!source || source.readyState === EventSource.CLOSED) {
+        setConnected(false, 'Reconnecting?');
+        connectEvents();
+        return;
+      }
+      if (source.readyState === EventSource.CONNECTING) {
+        state.sseConnectingSince = state.sseConnectingSince || Date.now();
+        if (Date.now() - state.sseConnectingSince > 12000) {
+          setConnected(false, 'Reconnecting?');
+          connectEvents();
+        }
+        return;
+      }
+      state.sseConnectingSince = 0;
+      if (state.lastPingAt && Date.now() - state.lastPingAt > 45000) {
+        setConnected(false, 'Reconnecting?');
+        connectEvents();
+        if (state.threadId) resyncThread({ force: true });
+      }
+    }, 12000);
   }
 
   function setConnected(connected, label = connected ? 'Codex connected' : 'Reconnecting') {
@@ -2679,6 +2714,7 @@ if ($('#composer-form')) {
     const source = new EventSource('/api/events');
     state.eventSource = source;
     source.onopen = () => {
+      state.sseConnectingSince = 0;
       setConnected(true);
       if (state.threadId) resyncThread({ force: true });
     };
@@ -2691,6 +2727,10 @@ if ($('#composer-form')) {
       try { payload = JSON.parse(data); }
       catch { return; }
       noteLiveEvent();
+      if (payload.type === 'ping') {
+        state.lastPingAt = Date.now();
+        return;
+      }
       if (payload.type === 'connected') {
         state.activeThreadIds = new Set((payload.activeThreads || []).map((active) => active.threadId));
         state.pendingApprovals = new Map();
@@ -3009,11 +3049,12 @@ if ($('#composer-form')) {
       refreshAmtStatus().catch(() => {});
       refreshAccountRateLimits().catch(() => {});
 
+      startConnectionWatchdog();
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && state.threadId) {
-          resyncThread({ force: true });
+        if (document.visibilityState === 'visible') {
+          connectEvents();
+          if (state.threadId) resyncThread({ force: true });
           refreshAccountRateLimits().catch(() => {});
-          if (state.eventSource?.readyState === EventSource.CLOSED) connectEvents();
         }
       });
       window.addEventListener('focus', () => {
@@ -3025,11 +3066,12 @@ if ($('#composer-form')) {
         connectEvents();
       });
       window.addEventListener('online', () => {
-        setConnected(true);
-        if (state.eventSource?.readyState === EventSource.CLOSED) connectEvents();
-        else if (state.threadId) resyncThread({ force: true });
+        setConnected(false, 'Connecting?');
+        connectEvents();
+        if (state.threadId) resyncThread({ force: true });
         refreshAccountRateLimits().catch(() => {});
       });
+      window.addEventListener('offline', () => setConnected(false, 'Offline'));
     } catch (error) {
       if (!state.threadId) {
         $('#conversation').classList.add('hidden');
