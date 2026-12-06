@@ -49,6 +49,7 @@ if ($('#composer-form')) {
     itemPhases: new Map(),
     pendingAssistantText: '',
     pendingApproval: null,
+    pendingApprovals: new Map(),
     threads: [],
     activeThreadIds: new Set(),
     compactingThreads: new Set(),
@@ -929,8 +930,13 @@ if ($('#composer-form')) {
     }
   }
 
-  function needsInputThreadId() {
-    return state.pendingApproval?.params?.threadId || null;
+  function needsInputThreadIds() {
+    const ids = new Set();
+    for (const pending of state.pendingApprovals.values()) {
+      const id = pending?.params?.threadId;
+      if (id) ids.add(id);
+    }
+    return ids;
   }
 
   function setFleetFilter(filter) {
@@ -940,7 +946,7 @@ if ($('#composer-form')) {
 
   function updateFleetStrip() {
     const working = state.threads.filter((t) => state.activeThreadIds.has(t.id)).length;
-    const needs = state.pendingApproval ? 1 : 0;
+    const needs = needsInputThreadIds().size;
     const idle = Math.max(0, state.threads.length - working);
     if ($('#fleet-working')) {
       $('#fleet-working').textContent = `${working} working`;
@@ -1014,6 +1020,12 @@ if ($('#composer-form')) {
       activity.title = 'Codex is working in this chat';
       title.append(activity);
     }
+    if (needsInputThreadIds().has(thread.id)) {
+      const needs = document.createElement('i');
+      needs.className = 'thread-needs';
+      needs.title = 'Waiting for your approval';
+      title.append(needs);
+    }
     title.append(titleText);
     const worktree = threadWorktreeInfo(thread);
     if (worktree) {
@@ -1053,7 +1065,10 @@ if ($('#composer-form')) {
       });
     }
     if (state.fleetFilter === 'working') threads = threads.filter((t) => state.activeThreadIds.has(t.id));
-    else if (state.fleetFilter === 'needs') threads = threads.filter((t) => t.id === needsInputThreadId());
+    else if (state.fleetFilter === 'needs') {
+      const needsIds = needsInputThreadIds();
+      threads = threads.filter((t) => needsIds.has(t.id));
+    }
     threads.sort((a, b) => {
       const ap = isThreadPinned(a) ? 0 : 1;
       const bp = isThreadPinned(b) ? 0 : 1;
@@ -1064,11 +1079,12 @@ if ($('#composer-form')) {
       return 0;
     });
     updateFleetStrip();
+    updateApprovalQueueLabel();
     // Fleet status events re-render on every turn transition; rebuilding the
     // DOM mid-gesture cancels iOS touch scrolling and resets the position.
     // Skip no-op rebuilds and restore scrollTop when the list really changes.
     const signature = JSON.stringify([
-      query, state.fleetFilter, state.threadId, state.pendingApproval?.id || null,
+      query, state.fleetFilter, state.threadId, [...state.pendingApprovals.keys()],
       state.projects.map((project) => [project.id, project.name]),
       threads.map((t) => [
         t.id, threadTitle(t), t.cwd || '', t.projectId || null,
@@ -2322,31 +2338,80 @@ if ($('#composer-form')) {
   }
 
   function showApproval(requestMessage) {
-    state.pendingApproval = requestMessage;
-    const summary = summarizeApproval(requestMessage);
+    if (!requestMessage?.id) return;
+    state.pendingApprovals.set(String(requestMessage.id), requestMessage);
+    renderApprovalDrawer();
+    renderThreads();
+  }
+
+  // The drawer shows one request at a time; the rest wait in the queue so a
+  // background thread's approval can never be overwritten by a newer one.
+  function renderApprovalDrawer() {
+    const pending = [...state.pendingApprovals.values()];
+    const drawer = $('#approval-drawer');
+    const queue = $('#approval-queue');
+    if (!pending.length) {
+      state.pendingApproval = null;
+      drawer?.classList.add('hidden');
+      if (queue) {
+        queue.textContent = '';
+        queue.classList.add('hidden');
+      }
+      return;
+    }
+    let current = state.pendingApproval
+      ? state.pendingApprovals.get(String(state.pendingApproval.id))
+      : null;
+    if (!current) current = pending[0];
+    state.pendingApproval = current;
+    const summary = summarizeApproval(current);
     $('#approval-title').textContent = summary.title;
     $('#approval-summary').textContent = summary.summary;
-    $('#approval-details').textContent = JSON.stringify(requestMessage.params, null, 2);
-    $('#approval-drawer').classList.remove('hidden');
-    renderThreads();
+    $('#approval-details').textContent = JSON.stringify(current.params, null, 2);
+    updateApprovalQueueLabel();
+    drawer?.classList.remove('hidden');
+  }
+
+  // Rendered from both the drawer and the thread list: the title is only
+  // resolvable once threads have loaded.
+  function updateApprovalQueueLabel() {
+    const queue = $('#approval-queue');
+    if (!queue) return;
+    const pending = [...state.pendingApprovals.values()];
+    const current = state.pendingApproval;
+    if (!current || !pending.length) {
+      queue.textContent = '';
+      queue.classList.add('hidden');
+      return;
+    }
+    const listed = state.threads.find((thread) => thread.id === current.params?.threadId);
+    const parts = [];
+    if (pending.length > 1) parts.push(String(pending.indexOf(current) + 1) + ' of ' + pending.length + ' pending');
+    if (listed) parts.push(threadTitle(listed));
+    queue.textContent = parts.join(' · ');
+    queue.classList.toggle('hidden', !parts.length);
   }
 
   async function decideApproval(decision) {
     if (!state.pendingApproval) return;
     const pending = state.pendingApproval;
     try {
-      await request(`/api/requests/${encodeURIComponent(pending.id)}`, {
+      await request('/api/requests/' + encodeURIComponent(pending.id), {
         method: 'POST',
         body: JSON.stringify({ decision }),
       });
-      state.pendingApproval = null;
-      if (state.fleetFilter === 'needs') state.fleetFilter = null;
-      $('#approval-drawer').classList.add('hidden');
-      renderThreads();
-      addEvent(decision.startsWith('accept') ? 'Action approved' : 'Action denied');
     } catch (error) {
-      toast(error.message, 'error');
+      // A 404 means another client resolved it; drop it locally and move on.
+      if (!/no longer pending/i.test(error.message || '')) {
+        toast(error.message, 'error');
+        return;
+      }
     }
+    state.pendingApprovals.delete(String(pending.id));
+    if (state.fleetFilter === 'needs' && !needsInputThreadIds().size) state.fleetFilter = null;
+    renderApprovalDrawer();
+    renderThreads();
+    addEvent(decision.startsWith('accept') ? 'Action approved' : 'Action denied');
   }
 
   function handleCodexEvent(message) {
@@ -2502,9 +2567,13 @@ if ($('#composer-form')) {
       noteLiveEvent();
       if (payload.type === 'connected') {
         state.activeThreadIds = new Set((payload.activeThreads || []).map((active) => active.threadId));
+        state.pendingApprovals = new Map();
+        for (const pending of payload.pendingRequests || []) {
+          if (pending?.id) state.pendingApprovals.set(String(pending.id), pending);
+        }
+        renderApprovalDrawer();
         renderThreads();
         updateRunStatus();
-        for (const pending of payload.pendingRequests || []) showApproval(pending);
         state.reconnectEvents = payload.recentEvents || [];
         if (state.threadId) {
           const replay = state.reconnectEvents.filter((entry) => entry.threadId === state.threadId);

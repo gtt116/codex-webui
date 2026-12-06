@@ -287,6 +287,9 @@ button.fleet-chip:hover { border-color: var(--border-strong); background: var(--
   flex: 0 0 auto; width: 7px; height: 7px; border: 2px solid var(--green);
   border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite;
 }
+.thread-needs {
+  flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 .sidebar-footer {
   display: flex; align-items: center; justify-content: space-between;
@@ -694,6 +697,7 @@ select {
   color: var(--on-warn); background: var(--amber); border-radius: 9px; font-weight: 800;
 }
 .approval-copy p { margin: 5px 0; color: var(--warn-text); font-size: 12px; }
+.approval-copy .approval-queue { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
 .approval-copy details { color: var(--muted); font-size: 11px; }
 .approval-actions { display: flex; gap: 7px; align-self: center; }
 .primary, .secondary, .danger {

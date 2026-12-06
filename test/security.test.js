@@ -178,6 +178,20 @@ test('UI keeps approval controls visible and does not load third-party scripts',
   assert.doesNotMatch(html, /<script[^>]+https?:/);
 });
 
+test('pending approvals queue across threads', () => {
+  const css = fs.readFileSync(path.join(root, 'public/app.css'), 'utf8');
+  // Every pending request is tracked so a background approval is never lost.
+  assert.match(app, /pendingApprovals: new Map\(\)/);
+  assert.match(app, /function needsInputThreadIds/);
+  assert.match(app, /function renderApprovalDrawer/);
+  assert.match(app, /function updateApprovalQueueLabel/);
+  assert.match(app, /state\.pendingApprovals\.values\(\)/);
+  assert.match(html, /id="approval-queue"/);
+  assert.match(css, /\.approval-queue/);
+  assert.match(css, /\.thread-needs/);
+  assert.match(server, /pendingRequests: \[\.\.\.bridge\.serverRequests\.values\(\)\]/);
+});
+
 test('UI restores the selected thread and derives activity from durable thread status', () => {
   assert.match(app, /localStorage\.setItem\('codex-webui-active-thread'/);
   assert.match(app, /thread\/status\/changed/);
