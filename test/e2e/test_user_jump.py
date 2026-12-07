@@ -131,6 +131,15 @@ def main():
         assert state['count'] == 1 and not state['group'], state
         print('6. a single user message keeps the group hidden: PASS')
 
+        # Leave the mock clean: a leaked running turn changes which thread the
+        # next scenario opens and breaks its scroll-restore assertions.
+        browser.wait_running()
+        browser.ev("document.getElementById('interrupt').click()")
+        time.sleep(0.5)
+        browser.ev("document.getElementById('interrupt').click()")
+        browser.wait_stopped()
+        print('7. turn interrupted so no running thread leaks to later scenarios: PASS')
+
         print('ALL PASS')
         return 0
     finally:

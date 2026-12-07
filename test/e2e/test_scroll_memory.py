@@ -52,7 +52,7 @@ def main():
         before = snap(browser)
         assert abs(before['top'] - target) <= 2, before
 
-        other = browser.ev("(() => { const rows = [...document.querySelectorAll('#thread-list .thread-item')]; return rows.find((row) => row.dataset.threadId !== %s)?.dataset.threadId || null; })()" % json.dumps(first['active']))
+        other = browser.ev("(() => { const rows = [...document.querySelectorAll('#thread-list .thread-item')]; return rows.find((row) => row.dataset.threadId !== %s && !row.querySelector('.thread-activity'))?.dataset.threadId || null; })()" % json.dumps(first['active']))
         assert other, 'need a second thread'
         browser.ev("document.querySelector('#thread-list .thread-item[data-thread-id=\"%s\"]').click()" % other)
         wait_thread(browser, other)
