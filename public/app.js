@@ -56,6 +56,8 @@ if ($('#composer-form')) {
     compactionTimers: new Map(),
     attachments: [],
     followOutput: true,
+    scrollRestore: null,
+    lastUserScrollAt: 0,
     jumpFocusNode: null,
     jumpFlashTimer: null,
     jumpScrollUntil: 0,
@@ -893,7 +895,12 @@ if ($('#composer-form')) {
     const input = $('#message');
     let followDuringKeyboard = false;
     const restoreLatest = () => {
-      if (document.activeElement === input && followDuringKeyboard) scrollToLatest();
+      // iOS PWA fires visualViewport resize/scroll while a switched-in thread
+      // is still settling; the typing pin must not yank that restore to bottom.
+      if (state.scrollRestore) return;
+      // Pin only while the reader is actually at the bottom: a reading
+      // position above the latest output must survive keyboard events.
+      if (document.activeElement === input && followDuringKeyboard && nearConversationBottom()) scrollToLatest();
     };
     input.addEventListener('pointerdown', () => {
       followDuringKeyboard = state.followOutput || nearConversationBottom();
@@ -2211,14 +2218,49 @@ if ($('#composer-form')) {
   async function restoreReadingPosition(target) {
     const conversation = $('#conversation');
     const maxHeight = () => conversation.scrollHeight - conversation.clientHeight;
-    let guard = 0;
-    while (target > maxHeight() && guard < 30) {
-      guard += 1;
-      const loaded = await loadOlderTurns().catch(() => false);
-      if (!loaded) break;
+    // applyThread set the pending marker; settleScrollRestore replaces it.
+    try {
+      let guard = 0;
+      while (target > maxHeight() && guard < 30) {
+        guard += 1;
+        const loaded = await loadOlderTurns().catch(() => false);
+        if (!loaded) break;
+      }
+      settleScrollRestore(Math.min(target, Math.max(0, maxHeight())));
+    } finally {
+      if (state.scrollRestore?.pending) state.scrollRestore = null;
     }
-    conversation.scrollTop = Math.min(target, Math.max(0, maxHeight()));
-    updateJumpButton();
+  }
+
+  // Re-assert a restored position for a short settle window: iOS lays out
+  // switched-in content asynchronously, so one rAF write can drift, be
+  // overwritten by browser scroll adjustments, or race the typing pin's
+  // visualViewport handler. Browser-initiated movement is corrected; the
+  // first user scroll or touch takes over and ends the restore.
+  function settleScrollRestore(target) {
+    const conversation = $('#conversation');
+    const restore = { target, startedAt: Date.now() };
+    state.scrollRestore = restore;
+    let lastApplied = null;
+    let attempts = 0;
+    const step = () => {
+      if (state.scrollRestore !== restore) return;
+      if (lastApplied !== null && Math.abs(conversation.scrollTop - lastApplied) > 2) {
+        if (state.lastUserScrollAt >= restore.startedAt) {
+          state.scrollRestore = null;
+          return;
+        }
+        // fall through and re-assert over a browser-initiated adjustment
+      }
+      const maxHeight = Math.max(0, conversation.scrollHeight - conversation.clientHeight);
+      conversation.scrollTop = Math.min(target, maxHeight);
+      lastApplied = conversation.scrollTop;
+      updateJumpButton();
+      attempts += 1;
+      if (attempts < 12) setTimeout(step, 50);
+      else state.scrollRestore = null;
+    };
+    step();
   }
 
   function finalizeStreamingMessage() {
@@ -2405,10 +2447,12 @@ if ($('#composer-form')) {
     syncComposerModel(thread.model);
     const nextId = thread.id || id;
     const switching = state.threadId !== nextId;
+    state.scrollRestore = null; // a new thread supersedes any in-flight restore
     // Every thread keeps the reader's last position; unseen threads and
     // notification jumps start at the latest output.
     const saved = switching && !forceLatest ? state.threadScrollPositions.get(nextId) : null;
     const restoreTop = saved && !saved.atBottom ? Math.max(0, saved.top) : null;
+    if (restoreTop !== null) state.scrollRestore = { target: restoreTop, pending: true };
     if (switching || forceLatest) state.followOutput = restoreTop === null;
     state.threadId = nextId;
     renderMessageQueue();
@@ -2437,8 +2481,7 @@ if ($('#composer-form')) {
         const conversation = $('#conversation');
         const maxHeight = Math.max(0, conversation.scrollHeight - conversation.clientHeight);
         if (restoreTop <= maxHeight) {
-          conversation.scrollTop = restoreTop;
-          updateJumpButton();
+          settleScrollRestore(restoreTop);
           return;
         }
         // The saved position lives in history that is not loaded yet.
@@ -3454,6 +3497,11 @@ if ($('#composer-form')) {
   });
   document.addEventListener('pointerdown', unlockNotifyAudio, { capture: true, once: true });
   document.addEventListener('keydown', unlockNotifyAudio, { capture: true, once: true });
+  for (const type of ['pointerdown', 'wheel', 'touchstart', 'touchmove']) {
+    $('#conversation').addEventListener(type, () => {
+      state.lastUserScrollAt = Date.now();
+    }, { passive: true, capture: true });
+  }
   $('#conversation').addEventListener('scroll', () => {
     state.followOutput = nearConversationBottom();
     rememberThreadScroll();
