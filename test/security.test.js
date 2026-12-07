@@ -10,6 +10,7 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const themeInit = fs.readFileSync(path.join(root, 'public/theme-init.js'), 'utf8');
+const runMock = fs.readFileSync(path.join(root, 'test/e2e/run_mock.py'), 'utf8');
 
 test('server binds to an explicitly configured host and never exposes App Server directly', () => {
   assert.match(server, /server\.listen\(PORT, HOST/);
@@ -75,6 +76,15 @@ test('validated permission presets map to native Codex approval and sandbox poli
   assert.match(server, /type: 'readOnly'/);
   assert.match(server, /type: 'workspaceWrite'/);
   assert.match(server, /type: 'dangerFullAccess'/);
+});
+
+test('mock e2e is fully isolated from the live service', () => {
+  assert.match(server, /WEBUI_DATA_DIR \|\| path\.join\(PROJECT_ROOT, 'data'\)/);
+  assert.match(server, /UPLOAD_ROOT = path\.join\(DATA_ROOT, 'uploads'\)/);
+  assert.match(server, /SESSION_STORE = path\.join\(DATA_ROOT, 'auth-sessions\.json'\)/);
+  assert.match(server, /AMT_STORE = path\.join\(DATA_ROOT, 'amt\.json'\)/);
+  assert.match(runMock, /E2E_MOCK_PORT'\) or 8898/);
+  assert.match(runMock, /'WEBUI_DATA_DIR': os\.path\.join\(temp, 'data'\)/);
 });
 
 test('user-message quick navigation is wired with index-based anchors', () => {

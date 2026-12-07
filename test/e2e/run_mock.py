@@ -1,10 +1,11 @@
 ﻿#!/usr/bin/env python3
-"""Run browser e2e scenarios against a mock app-server on 127.0.0.1:8899.
+"""Run browser e2e scenarios against a mock app-server.
 
-Creates a throwaway workspace, generates a test-only password, starts this
-checkout's server.js with CODEX_APP_SERVER_CMD pointed at
-test/e2e/mock_app_server.js, then runs the scenarios. Production 4545 is never
-touched, and no real Codex turns or tokens are used.
+Starts this checkout's server.js on its own loopback port (default 8898, not
+the production 8899) with an isolated WEBUI_DATA_DIR and a throwaway workspace,
+generates a test-only password, and points CODEX_APP_SERVER_CMD at
+test/e2e/mock_app_server.js. The live WebUI service keeps running; no real
+Codex turns or tokens are used.
 """
 
 import os
@@ -20,7 +21,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 HOST = '127.0.0.1'
-PORT = 8899
+PORT = int(os.environ.get('E2E_MOCK_PORT') or 8898)
 BASE = f'http://{HOST}:{PORT}'
 WIN = os.name == 'nt'
 
@@ -115,7 +116,7 @@ def main():
     try:
         probe.bind((HOST, PORT))
     except OSError:
-        print(f'Port {PORT} is already in use; stop the other WebUI first.', file=sys.stderr)
+        print(f'Port {PORT} is already in use; set E2E_MOCK_PORT or stop the other process.', file=sys.stderr)
         return 2
     finally:
         probe.close()
@@ -143,6 +144,7 @@ def main():
         'CODEX_APP_SERVER_CMD': f'node {os.path.join(HERE, "mock_app_server.js")}',
         'MOCK_CWD': workspace,
         'MOCK_HISTORY': '40',
+        'WEBUI_DATA_DIR': os.path.join(temp, 'data'),
         # Mock responses are immediate; only mock-timeout intentionally stalls.
         'THREAD_RPC_TIMEOUT_MS': '100',
     })

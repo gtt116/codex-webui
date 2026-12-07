@@ -10,9 +10,11 @@ const { spawn } = require('node:child_process');
 
 const PROJECT_ROOT = __dirname;
 const PUBLIC_ROOT = path.join(PROJECT_ROOT, 'public');
-const UPLOAD_ROOT = path.join(PROJECT_ROOT, 'data', 'uploads');
-const SESSION_STORE = path.join(PROJECT_ROOT, 'data', 'auth-sessions.json');
-const AMT_STORE = path.join(PROJECT_ROOT, 'data', 'amt.json');
+// Overridable so throwaway instances (mock e2e) never write production state.
+const DATA_ROOT = path.resolve(process.env.WEBUI_DATA_DIR || path.join(PROJECT_ROOT, 'data'));
+const UPLOAD_ROOT = path.join(DATA_ROOT, 'uploads');
+const SESSION_STORE = path.join(DATA_ROOT, 'auth-sessions.json');
+const AMT_STORE = path.join(DATA_ROOT, 'amt.json');
 const AMT_BASE = process.env.AMT_BASE_URL || 'https://agentmediatools.com';
 
 function loadEnv(file) {
