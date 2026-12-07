@@ -164,7 +164,13 @@ def main():
             steers = calls(browser, 'POST', '/steer')
             assert steers, 'no POST to the steer API'
             assert steers[0]['body'].get('turnId'), steers[0]
-            print('3b. steer removes the row and calls turn/steer: PASS')
+            shown = """(() => [...document.querySelectorAll('#conversation .message.user')]
+                .some((m) => m.textContent.includes('please queue this')))()"""
+            deadline = time.time() + 3
+            while time.time() < deadline and not browser.ev(shown):
+                time.sleep(0.1)
+            assert browser.ev(shown), 'steered message missing from the conversation'
+            print('3b. steer removes the row, calls turn/steer, and shows the message: PASS')
 
         # 4) no real message was ever sent
         sends = [c for c in browser.ev('window.__queueMock.calls') if c['method'] == 'POST' and c['url'].endswith('/messages')]

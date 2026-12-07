@@ -370,6 +370,17 @@ if ($('#composer-form')) {
             method: 'POST',
             body: JSON.stringify({ turnId: state.turnId }),
           });
+          // The queue row is about to vanish and the running turn may not
+          // resync for a while: show the steered input immediately. The
+          // optimistic-user machinery dedupes it once disk history catches up.
+          const text = extractText(item.input).trim();
+          const images = extractImages(item.input);
+          if (text || images.length) {
+            state.optimisticUsers.push({ id: item.id, text, attachments: [] });
+            addMessage('user', text, false, images);
+            state.followOutput = (state.prefs || loadPrefs()).autoScroll !== false;
+            scrollToLatest();
+          }
         } catch (error) {
           toast(error.message, 'error');
         }
