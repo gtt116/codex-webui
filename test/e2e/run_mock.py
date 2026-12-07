@@ -29,6 +29,7 @@ SCENARIOS = [
     'test_swipe.py',
     'test_thread_switch.py',
     'test_thread_pagination.py',
+    'test_user_jump.py',
     'test_thread_timeout.py',
     'test_scroll_memory.py',
     'test_queue.py',

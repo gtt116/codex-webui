@@ -587,6 +587,23 @@ select {
   box-shadow: 0 8px 30px rgba(0,0,0,.35); transform: translateX(50%); font-size: 11px;
 }
 .jump-latest:hover { color: var(--on-accent); background: var(--green); border-color: var(--green); }
+.jump-user-group {
+  position: absolute; z-index: 4; right: 14px; bottom: 16px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.jump-user {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
+  color: var(--text-2); background: var(--raise); border: 1px solid var(--border-strong); border-radius: 999px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.jump-user:hover { color: var(--on-accent); background: var(--green); border-color: var(--green); }
+.jump-user:focus-visible { outline: 2px solid var(--focus-border); outline-offset: 2px; }
+.message.jump-flash .message-body { animation: jump-flash 1.2s ease-out; border-radius: 8px; }
+@keyframes jump-flash {
+  0%, 55% { box-shadow: 0 0 0 3px var(--accent-line-soft); background: var(--accent-glow); }
+  100% { box-shadow: 0 0 0 3px transparent; background: transparent; }
+}
 .thread-loading {
   position: absolute; z-index: 4; bottom: 16px; right: 50%; transform: translateX(50%);
   display: flex; align-items: center; gap: 8px; padding: 6px 11px;
@@ -625,10 +642,12 @@ select {
   animation: pulse 1.5s ease-in-out infinite;
 }
 .workspace.is-running .jump-latest { bottom: 54px; }
+.workspace.is-running .jump-user-group { bottom: 54px; }
 /* Reserve room under the last message so the floating running banner never
    covers the newest line after sending. */
 .workspace.is-running .conversation { padding-bottom: 84px; }
 .main-pane.is-loading .jump-latest { bottom: 54px; }
+.main-pane.is-loading .jump-user-group { bottom: 54px; }
 
 .activity-rail {
   position: absolute; z-index: 6; top: 0; right: 0; bottom: 0;
@@ -642,6 +661,7 @@ select {
 .workspace.activity-open .activity-rail { transform: translateX(0); box-shadow: -18px 0 50px rgba(0,0,0,.2); }
 .workspace.activity-open .conversation { width: calc(100% - min(340px, 100%)); }
 .workspace.activity-open .jump-latest { margin-right: 170px; }
+.workspace.activity-open .jump-user-group { margin-right: 170px; }
 .workspace.activity-open .running-banner { margin-right: 170px; }
 .workspace.activity-open .thread-loading { margin-right: 170px; }
 .activity-header {
@@ -1088,6 +1108,9 @@ select {
   .message.user .message-body { font-size: 15.5px; padding: 10px 12px; }
   .message-body pre, .event-card pre { max-width: 100%; font-size: 12.5px; }
   .jump-latest { right: 50%; bottom: 12px; white-space: nowrap; }
+  .jump-user-group { right: max(12px, env(safe-area-inset-right)); bottom: 12px; }
+  .jump-user { width: 44px; height: 44px; }
+  .workspace.activity-open .jump-user-group { margin-right: 0; }
   .toast-region { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   .composer-model { max-width: 42vw; }
   .activity-rail {

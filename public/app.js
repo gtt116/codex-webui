@@ -56,6 +56,9 @@ if ($('#composer-form')) {
     compactionTimers: new Map(),
     attachments: [],
     followOutput: true,
+    jumpFocusNode: null,
+    jumpFlashTimer: null,
+    jumpScrollUntil: 0,
     threadScrollPositions: new Map(),
     activityEntries: new Map(),
     currentPlan: [],
@@ -784,6 +787,97 @@ if ($('#composer-form')) {
 
   function updateJumpButton() {
     $('#jump-latest').classList.toggle('hidden', nearConversationBottom() || $('#conversation').classList.contains('hidden'));
+    scheduleJumpUserUpdate();
+  }
+
+  // Quick navigation between user messages. Anchors are index-based, never
+  // node-based: renderHistory rebuilds the DOM, pagination prepends nodes,
+  // and streaming appends nodes.
+  function userMessageAnchors() {
+    return [...$('#conversation').querySelectorAll('article.message.user')];
+  }
+
+  function currentUserMessageIndex(anchors) {
+    // getBoundingClientRect, not offsetTop: the scroll container is not the
+    // offsetParent of the message nodes.
+    const conversation = $('#conversation');
+    const viewTop = conversation.getBoundingClientRect().top;
+    let index = anchors.length - 1;
+    for (let i = 0; i < anchors.length; i += 1) {
+      if (anchors[i].getBoundingClientRect().bottom > viewTop + 1) {
+        index = i;
+        break;
+      }
+    }
+    // After a jump the focused message is the anchor for the next step, even
+    // while its smooth scroll is still in flight; a manual scroll away from it
+    // falls back to the first visible message.
+    const focus = state.jumpFocusNode;
+    if (!focus?.isConnected) return index;
+    const focusIndex = anchors.indexOf(focus);
+    if (focusIndex < 0) return index;
+    if (Date.now() < state.jumpScrollUntil) return focusIndex;
+    const rect = focus.getBoundingClientRect();
+    const viewBottom = viewTop + conversation.clientHeight;
+    if (rect.bottom > viewTop && rect.top < viewBottom) return focusIndex;
+    return index;
+  }
+
+  function updateJumpUserButtons() {
+    const conversation = $('#conversation');
+    const group = $('#jump-user-group');
+    if (!group) return;
+    const anchors = userMessageAnchors();
+    const usable = Boolean(conversation) && !conversation.classList.contains('hidden') && anchors.length >= 2;
+    group.classList.toggle('hidden', !usable);
+    if (!usable) return;
+    const index = currentUserMessageIndex(anchors);
+    const hasOlder = Boolean(olderEntry().cursor);
+    $('#jump-user-prev').classList.toggle('hidden', index <= 0 && !hasOlder);
+    $('#jump-user-next').classList.toggle('hidden', index >= anchors.length - 1);
+  }
+
+  let jumpUserFrame = 0;
+  function scheduleJumpUserUpdate() {
+    if (jumpUserFrame) return;
+    jumpUserFrame = requestAnimationFrame(() => {
+      jumpUserFrame = 0;
+      updateJumpUserButtons();
+    });
+  }
+
+  function flashUserMessage(node) {
+    clearTimeout(state.jumpFlashTimer);
+    for (const stale of document.querySelectorAll('.message.jump-flash')) stale.classList.remove('jump-flash');
+    state.jumpFocusNode = node;
+    node.classList.add('jump-flash');
+    state.jumpFlashTimer = setTimeout(() => node.classList.remove('jump-flash'), 1200);
+  }
+
+  async function jumpUserMessage(direction) {
+    const conversation = $('#conversation');
+    if (!conversation || conversation.classList.contains('hidden')) return;
+    let anchors = userMessageAnchors();
+    if (anchors.length < 2) return;
+    let index = currentUserMessageIndex(anchors);
+    let target = index + direction;
+    let guard = 0;
+    while (target < 0 && guard < 30) {
+      // The previous user message can still live in an unpaginated older page
+      // (auto-load only fires within 600px of the top).
+      guard += 1;
+      const loaded = await loadOlderTurns().catch(() => false);
+      if (!loaded) break;
+      anchors = userMessageAnchors();
+      index = currentUserMessageIndex(anchors);
+      target = index + direction;
+    }
+    if (target < 0 || target >= anchors.length || target === index) return;
+    const node = anchors[target];
+    flashUserMessage(node);
+    state.jumpScrollUntil = Date.now() + 600;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scheduleJumpUserUpdate();
   }
 
   function scrollToLatest(behavior = 'auto') {
@@ -1899,6 +1993,7 @@ if ($('#composer-form')) {
     $('#conversation').append(article);
     if (state.followOutput) scrollToLatest();
     if (streaming) state.streamingNode = body;
+    scheduleJumpUserUpdate();
     return body;
   }
 
@@ -2067,6 +2162,9 @@ if ($('#composer-form')) {
     for (const turn of turns) renderTurnItems(turn);
     reapplyOptimisticUsers();
     state.historyFingerprint = historyFingerprint(thread);
+    clearTimeout(state.jumpFlashTimer);
+    state.jumpFocusNode = null;
+    state.jumpScrollUntil = 0;
     if (!conversation.children.length) addEvent('Thread opened', 'Earlier command details may not be retained by Codex');
     if (state.followOutput) scrollToLatest();
     else updateJumpButton();
@@ -2083,6 +2181,7 @@ if ($('#composer-form')) {
     const added = [...conversation.children].slice(previous);
     for (let i = added.length - 1; i >= 0; i -= 1) conversation.insertBefore(added[i], conversation.firstChild);
     conversation.scrollTop += conversation.scrollHeight - before;
+    scheduleJumpUserUpdate();
   }
 
   async function loadOlderTurns() {
@@ -3362,6 +3461,16 @@ if ($('#composer-form')) {
     maybeLoadOlder();
   }, { passive: true });
   $('#jump-latest').addEventListener('click', () => scrollToLatest('smooth'));
+  $('#jump-user-prev').addEventListener('click', () => jumpUserMessage(-1));
+  $('#jump-user-next').addEventListener('click', () => jumpUserMessage(1));
+  document.addEventListener('keydown', (event) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const conversation = $('#conversation');
+    if (!conversation || conversation.classList.contains('hidden')) return;
+    event.preventDefault();
+    jumpUserMessage(event.key === 'ArrowUp' ? -1 : 1);
+  });
   $('#activity-toggle').addEventListener('click', () => {
     setActivityOpen(!$('.workspace').classList.contains('activity-open'));
   });

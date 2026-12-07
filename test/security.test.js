@@ -77,6 +77,17 @@ test('validated permission presets map to native Codex approval and sandbox poli
   assert.match(server, /type: 'dangerFullAccess'/);
 });
 
+test('user-message quick navigation is wired with index-based anchors', () => {
+  assert.match(html, /id="jump-user-group"/);
+  assert.match(html, /id="jump-user-prev"[^>]*aria-label="Jump to previous user message"/);
+  assert.match(html, /id="jump-user-next"[^>]*aria-label="Jump to next user message"/);
+  assert.match(app, /function jumpUserMessage\(direction\)/);
+  assert.match(app, /article\.message\.user/);
+  assert.match(app, /block: 'center', behavior: 'smooth'/);
+  assert.match(app, /loadOlderTurns\(\)\.catch\(\(\) => false\)/);
+  assert.match(app, /event\.altKey/);
+});
+
 test('optimistic user messages survive history resync until disk catches up', () => {
   assert.match(app, /optimisticUsers/);
   assert.match(app, /function pruneOptimisticUsers/);

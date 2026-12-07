@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#0b0c0e">
   <script src="/theme-init.js?v=3"></script>
-  <link rel="stylesheet" href="/app.css?v=34">
+  <link rel="stylesheet" href="/app.css?v=35">
   <script src="/viewport.js?v=5"></script>
 </head>
 <body data-accent="green">
@@ -83,6 +83,10 @@
         <div class="thread-loading hidden" id="thread-loading" role="status"><span class="activity-pulse"></span>Loading thread…</div>
                 <button class="running-banner hidden" id="running-banner" type="button" title="Show activity" aria-controls="activity-rail" aria-expanded="false"><span class="activity-pulse"></span><span class="running-status" id="running-status">Codex is working…</span><span class="running-chevron" aria-hidden="true">›</span></button>
         <button class="jump-latest hidden" id="jump-latest" type="button">↓ Jump to latest</button>
+        <div class="jump-user-group hidden" id="jump-user-group">
+          <button class="jump-user" id="jump-user-prev" type="button" aria-label="Jump to previous user message" title="Previous user message (Alt+Up)">↑</button>
+          <button class="jump-user" id="jump-user-next" type="button" aria-label="Jump to next user message" title="Next user message (Alt+Down)">↓</button>
+        </div>
 
         <aside class="activity-rail" id="activity-rail" aria-label="Codex activity">
           <header class="activity-header">
@@ -273,6 +277,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=47"></script>
+  <script src="/app.js?v=48"></script>
 </body>
 </html>
