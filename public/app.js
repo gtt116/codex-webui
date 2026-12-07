@@ -835,8 +835,10 @@ if ($('#composer-form')) {
     if (!usable) return;
     const index = currentUserMessageIndex(anchors);
     const hasOlder = Boolean(olderEntry().cursor);
-    $('#jump-user-prev').classList.toggle('hidden', index <= 0 && !hasOlder);
-    $('#jump-user-next').classList.toggle('hidden', index >= anchors.length - 1);
+    // Disable instead of hide: hiding reshuffles the vertical stack at the
+    // boundaries, so a muscle-memory tap lands on the opposite button.
+    $('#jump-user-prev').disabled = index <= 0 && !hasOlder;
+    $('#jump-user-next').disabled = index >= anchors.length - 1;
   }
 
   let jumpUserFrame = 0;

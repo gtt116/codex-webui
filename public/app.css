@@ -599,6 +599,7 @@ select {
 }
 .jump-user:hover { color: var(--on-accent); background: var(--green); border-color: var(--green); }
 .jump-user:focus-visible { outline: 2px solid var(--focus-border); outline-offset: 2px; }
+.jump-user:disabled { opacity: .4; cursor: default; pointer-events: none; }
 .message.jump-flash .message-body { animation: jump-flash 1.2s ease-out; border-radius: 8px; }
 @keyframes jump-flash {
   0%, 55% { box-shadow: 0 0 0 3px var(--accent-line-soft); background: var(--accent-glow); }

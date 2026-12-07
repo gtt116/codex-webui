@@ -27,6 +27,10 @@ def snap(browser):
             group: !document.getElementById('jump-user-group').classList.contains('hidden'),
             prev: !document.getElementById('jump-user-prev').classList.contains('hidden'),
             next: !document.getElementById('jump-user-next').classList.contains('hidden'),
+            prevDisabled: document.getElementById('jump-user-prev').disabled,
+            nextDisabled: document.getElementById('jump-user-next').disabled,
+            prevRect: (() => { const r = document.getElementById('jump-user-prev').getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; })(),
+            nextRect: (() => { const r = document.getElementById('jump-user-next').getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; })(),
             flash: Boolean(flash),
             flashText: flash ? flash.textContent.trim() : null,
         };
@@ -65,7 +69,10 @@ def main():
         state = snap(browser)
         assert state['count'] == 30, state
         assert state['group'] and state['prev'] and state['next'], state
+        assert not state['prevDisabled'] and not state['nextDisabled'], state
         start = state['index']
+        prevRect = state['prevRect']
+        nextRect = state['nextRect']
         assert f'history user line {10 + start}' in state['text'], state
         print(f'1. group and both directions visible at the newest page (index {start}): PASS')
 
@@ -97,12 +104,13 @@ def main():
         time.sleep(0.5)
         state = snap(browser)
         assert state['count'] == 40 and state['index'] == 0, state
-        assert not state['prev'], state
+        assert state['prev'] and state['prevDisabled'], state
+        assert state['prevRect'] == prevRect and state['nextRect'] == nextRect, state
         alt_arrow(browser, 'ArrowDown')
         time.sleep(0.9)
         state = snap(browser)
         assert state['index'] == 1, state
-        print('4. oldest boundary: prev hidden after full pagination, Alt+ArrowDown steps down: PASS')
+        print('4. oldest boundary: prev disabled in place after full pagination, Alt+ArrowDown steps down: PASS')
 
         browser.ev("""(() => {
             const c = document.getElementById('conversation');
@@ -119,8 +127,9 @@ def main():
             alt_arrow(browser, 'ArrowDown')
             time.sleep(0.8)
         assert last, snap(browser)
-        assert not last['next'], last
-        print('5. newest boundary: repeated jumps reach the last user message, next hidden: PASS')
+        assert last['next'] and last['nextDisabled'], last
+        assert last['prevRect'] == prevRect and last['nextRect'] == nextRect, last
+        print('5. newest boundary: repeated jumps reach the last user message, next disabled in place: PASS')
 
         browser.new_thread()
         time.sleep(0.5)
