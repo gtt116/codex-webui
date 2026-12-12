@@ -343,10 +343,27 @@ class CodexBridge {
     this.serverRequests = new Map();
     this.activeThreads = new Map();
     this.recentEvents = [];
-    this.ready = this.start();
+    this.proc = null;
+    this.reconnectAttempts = 0;
+    this.reconnectTimer = null;
+    this.stopped = false;
+    this.start();
   }
 
-  start() {
+  start(delayMs = 0) {
+    if (this.proc || this.reconnectTimer || this.stopped) return this.ready;
+    const delay = new Promise((resolve) => {
+      this.reconnectTimer = setTimeout(resolve, delayMs);
+    });
+    this.ready = delay.then(() => {
+      this.reconnectTimer = null;
+      return this.connect();
+    });
+    this.ready.catch(() => {});
+    return this.ready;
+  }
+
+  connect() {
     return new Promise((resolve, reject) => {
       const bridgeEnv = { ...process.env };
       if (fs.existsSync(LOCAL_TOOL_BIN)) {
@@ -358,28 +375,71 @@ class CodexBridge {
       if (!bridgeEnv.GIT_CONFIG_GLOBAL && fs.existsSync(LOCAL_GIT_CONFIG)) {
         bridgeEnv.GIT_CONFIG_GLOBAL = LOCAL_GIT_CONFIG;
       }
-      this.proc = spawn(APP_SERVER_CMD[0], APP_SERVER_CMD.slice(1), {
-        cwd: WORKSPACE_ROOT,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        env: bridgeEnv,
-      });
-      this.proc.stderr.on('data', (chunk) => console.error(`[codex] ${chunk.toString().trim()}`));
-      this.proc.once('error', reject);
-      this.proc.once('exit', (code, signal) => {
-        const error = new Error(`Codex App Server exited (${code ?? signal})`);
+      let proc = null;
+      const disconnect = (error) => {
+        if (this.proc !== proc || this.reconnectTimer) return;
+        this.proc = null;
         for (const { reject: fail } of this.pending.values()) fail(error);
         this.pending.clear();
+        this.serverRequests.clear();
+        if (proc && proc.exitCode === null && proc.signalCode === null && !proc.killed) proc.kill('SIGTERM');
+        reject(error);
         broadcast({ type: 'bridge_error', message: error.message });
+        this.reconnect();
+      };
+
+      try {
+        proc = spawn(APP_SERVER_CMD[0], APP_SERVER_CMD.slice(1), {
+          cwd: WORKSPACE_ROOT,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: bridgeEnv,
+        });
+      } catch (error) {
+        disconnect(error);
+        return;
+      }
+      this.proc = proc;
+      proc.stderr.on('data', (chunk) => console.error(`[codex] ${chunk.toString().trim()}`));
+      proc.on('error', disconnect);
+      proc.stdin.on('error', disconnect);
+      proc.once('exit', (code, signal) => disconnect(new Error(`Codex App Server exited (${code ?? signal})`)));
+      readline.createInterface({ input: proc.stdout }).on('line', (line) => {
+        if (this.proc === proc) this.onLine(line);
       });
-      readline.createInterface({ input: this.proc.stdout }).on('line', (line) => this.onLine(line));
       this.rawRequest('initialize', {
         clientInfo: { name: 'codex_webui', title: 'Codex WebUI', version: '0.1.0' },
         capabilities: { experimentalApi: true },
       }).then(() => {
+        if (this.proc !== proc) return;
         this.send({ method: 'initialized', params: {} });
+        this.reconnectAttempts = 0;
+        broadcast({ type: 'bridge_ready' });
         resolve();
-      }, reject);
+      }).catch(disconnect);
     });
+  }
+
+  reconnect() {
+    if (this.stopped) return;
+    const maxAttempts = 6;
+    if (this.reconnectAttempts >= maxAttempts) {
+      this.stopped = true;
+      const message = `Codex App Server reconnection gave up after ${maxAttempts} attempts`;
+      this.ready = Promise.reject(new Error(message));
+      this.ready.catch(() => {});
+      broadcast({ type: 'bridge_error', message });
+      return;
+    }
+    const delay = Math.min(1000 * 2 ** this.reconnectAttempts, 30000);
+    this.reconnectAttempts++;
+    this.start(delay);
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    if (this.proc && !this.proc.killed) this.proc.kill('SIGTERM');
   }
 
   send(message) {
@@ -454,6 +514,7 @@ class CodexBridge {
   rawRequest(method, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
+      this.send({ id, method, params });
       const timeout = setTimeout(() => {
         this.pending.delete(String(id));
         reject(Object.assign(new Error(`Codex request timed out: ${method}`), { status: 504 }));
@@ -462,7 +523,6 @@ class CodexBridge {
         resolve: (value) => { clearTimeout(timeout); resolve(value); },
         reject: (error) => { clearTimeout(timeout); reject(error); },
       });
-      this.send({ id, method, params });
     });
   }
 
@@ -1234,7 +1294,7 @@ server.listen(PORT, HOST, () => {
 
 function shutdown() {
   server.close();
-  if (bridge.proc && !bridge.proc.killed) bridge.proc.kill('SIGTERM');
+  bridge.stop();
   setTimeout(() => process.exit(0), 1000).unref();
 }
 process.on('SIGINT', shutdown);
